@@ -202,3 +202,77 @@ def test_append_set_part_rules(tmp_path):
         db.append_set_part(con, "E1", "L")
     with pytest.raises(ValueError, match="ชุดอื่น"):
         db.append_set_part(con, "E1", "E2")
+
+
+def test_smart_refresh_skips_short_standalone_and_recent_gone_clips(tmp_path, monkeypatch):
+    con = db.connect(tmp_path / "t.db")
+    _channel(con)
+    db.upsert_videos(con, [
+        _video("LONG", dur=11 * H),
+        _video("SHORT", dur=2 * H),
+        _video("MARKED", dur=2 * H),
+        _video("DONE", dur=5 * H),
+        _video("GONE_NEW", dur=11 * H),
+        _video("GONE_OLD", dur=11 * H),
+    ])
+    db.set_status(con, "MARKED", "interested")
+    db.save_finish_check(con, "DONE", "done", "จบแล้ว")
+    con.execute("UPDATE videos SET gone_at = '2026-11-28T00:00:00+00:00', stats_updated_at = ? WHERE video_id = 'GONE_NEW'",
+                (db.now_iso(),))
+    con.execute("UPDATE videos SET gone_at = '2026-10-01T00:00:00+00:00', stats_updated_at = '2026-10-01T00:00:00+00:00' "
+                "WHERE video_id = 'GONE_OLD'")
+    con.commit()
+    seen = []
+    monkeypatch.setattr(yt_api, "fetch_videos", lambda yt, ids: seen.extend(ids) or [])
+    ingest.refresh_stats(con, None, [], log=lambda m: None, all_videos=True, smart=True)
+    assert set(seen) == {"LONG", "MARKED", "DONE", "GONE_OLD"}
+
+
+def test_candidate_group_views_are_refreshed_when_later_parts_reach_10h(tmp_path, monkeypatch):
+    con = db.connect(tmp_path / "t.db")
+    _channel(con)
+    db.upsert_videos(con, [
+        _video("P1", title="ศึกเทพยุทธ์ ตอนที่ 1", dur=4 * H, views=500, pub="2026-09-01T00:00:00Z"),
+        _video("P2", title="ศึกเทพยุทธ์ ตอนที่ 2", dur=4 * H, views=400, pub="2026-09-10T00:00:00Z"),
+        _video("P3", title="ศึกเทพยุทธ์ ตอนที่ 3", dur=3 * H, views=300, pub="2026-09-20T00:00:00Z"),
+        _video("ALONE", title="เรื่องเดี่ยวสั้น", dur=3 * H, views=500, pub="2026-09-01T00:00:00Z"),
+    ])
+    con.execute("UPDATE videos SET stats_updated_at = '2026-09-01T00:00:00+00:00'")
+    con.commit()
+    assert update.set_candidates(con) == []   # stale low views (< required_views) -> not proposed yet
+    refreshed = []
+
+    def fake_fetch(yt, ids):
+        refreshed.extend(ids)
+        return [_video("P1", title="ศึกเทพยุทธ์ ตอนที่ 1", dur=4 * H, views=80_000, pub="2026-09-01T00:00:00Z"),
+                _video("P2", title="ศึกเทพยุทธ์ ตอนที่ 2", dur=4 * H, views=20_000, pub="2026-09-10T00:00:00Z"),
+                _video("P3", title="ศึกเทพยุทธ์ ตอนที่ 3", dur=3 * H, views=10_000, pub="2026-09-20T00:00:00Z")]
+
+    monkeypatch.setattr(yt_api, "fetch_videos", fake_fetch)
+    monkeypatch.setattr(update, "ensure_budget", lambda *a: None)
+    update.refresh_candidate_groups(con, None, update.Run())
+    assert set(refreshed) == {"P1", "P2", "P3"} and "ALONE" not in refreshed
+    cands = "\n".join(update.set_candidates(con))
+    assert "P1" in cands and "P3" in cands
+
+
+def test_finished_4_to_10h_multipart_story_is_checked_and_admitted(tmp_path, monkeypatch):
+    import build_site
+    con = db.connect(tmp_path / "t.db")
+    _channel(con)
+    db.upsert_videos(con, [
+        _video("F1", title="จอมยุทธ์น้อย ตอนที่ 1", dur=3 * H, views=10_000, pub="2026-01-01T00:00:00Z"),
+        _video("F2", title="จอมยุทธ์น้อย ตอนที่ 2", dur=2 * H, views=5_000, pub="2026-01-05T00:00:00Z"),
+    ])
+    ids, notes = update.group_finish_candidates(con)
+    assert ids == ["F2"] and "5.0h" in notes["F2"]
+    ingest.import_finish_verdicts(con, {"F2": ["done", "คอมเมนต์ยืนยันว่าจบ"]})
+    cands = "\n".join(update.set_candidates(con))
+    assert "จบแล้ว 4–10 ชม." in cands and "F1" in cands and "F2" in cands
+    db.save_set(con, "จอมยุทธ์น้อย", [{"id": "F1"}, {"id": "F2"}])
+    con.commit()
+    assert _eligible(con) == {"F1"} and _in_library(con) == {"F1", "F2"}
+    monkeypatch.setattr(db.connect, "__defaults__", (tmp_path / "t.db",))
+    videos, _ = build_site.load_data()
+    lead = next(v for v in videos if v["id"] == "F1")
+    assert lead["finished"] is True and "จบ" in lead["finNote"]

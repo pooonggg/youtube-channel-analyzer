@@ -330,11 +330,16 @@ def _views_ok(alias: str) -> str:
 
 # A set (one channel's story in several parts, agreed with the user 2026-11-12) is eligible when the
 # parts that count (overlaps excluded) add up to more than 10 h and its most-watched part passes the
-# view bar for that part's age — later parts always have fewer views than part 1.
-ELIGIBLE_SETS_SQL = (f"SELECT p.set_id FROM set_parts p JOIN videos pv ON pv.video_id = p.video_id "
-                     f"WHERE pv.duplicate_of IS NULL AND pv.gone_at IS NULL GROUP BY p.set_id "
-                     f"HAVING SUM(CASE WHEN p.counted = 1 THEN pv.duration_seconds ELSE 0 END) > {MIN_DURATION_SECONDS} "
-                     f"AND MAX(CASE WHEN {_views_ok('pv')} THEN 1 ELSE 0 END) = 1")
+# view bar for that part's age — OR when its counted parts add up to at least 4 h and a part (typically
+# the finale) is confirmed finished by comments.
+ELIGIBLE_SETS_SQL = (
+    f"SELECT p.set_id FROM set_parts p JOIN videos pv ON pv.video_id = p.video_id "
+    f"WHERE pv.duplicate_of IS NULL AND pv.gone_at IS NULL GROUP BY p.set_id "
+    f"HAVING (SUM(CASE WHEN p.counted = 1 THEN pv.duration_seconds ELSE 0 END) > {MIN_DURATION_SECONDS} "
+    f"AND MAX(CASE WHEN {_views_ok('pv')} THEN 1 ELSE 0 END) = 1) "
+    f"OR (SUM(CASE WHEN p.counted = 1 THEN pv.duration_seconds ELSE 0 END) >= {MIN_FINISHED_SECONDS} "
+    f"AND MAX(CASE WHEN p.video_id IN (SELECT video_id FROM finish_checks WHERE verdict = 'done') THEN 1 ELSE 0 END) = 1)"
+)
 # One "unit" of the library = a single clip, or a set represented by its lead clip (set_id).
 # Clips that belong to a set are never units on their own.
 SINGLE_ELIGIBLE_SQL = (f"v.duplicate_of IS NULL AND v.gone_at IS NULL AND v.duration_seconds > {MIN_DURATION_SECONDS} "

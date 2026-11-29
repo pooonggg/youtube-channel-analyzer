@@ -217,17 +217,13 @@ def _eligible_ids(con) -> set[str]:
     return {r["video_id"] for r in con.execute(f"SELECT v.video_id FROM videos v WHERE {db.ELIGIBLE_SQL}")}
 
 
-def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = False) -> int:
-    """Update views/likes/comment counts. videos.list costs 1 unit per 50 clips, so refreshing
-    every known clip (all_videos) is ~13 units for 600 clips — cheap, and it is the only way to
-    notice a young clip that has just grown past the view threshold."""
-    if all_videos:
-        ids = [r["video_id"] for r in con.execute("SELECT video_id FROM videos WHERE duplicate_of IS NULL")]
-    else:
-        marks = ",".join("?" * len(statuses))
-        ids = [r["video_id"] for r in con.execute(
-            f"SELECT video_id FROM user_status WHERE status IN ({marks})", statuses)]
-    before = _eligible_ids(con)
+SMART_REFRESH_GONE_DAYS = 30
+
+
+def _refresh_video_ids(con, yt, ids: list[str]) -> tuple[list[dict], list[str]]:
+    """Fetch metadata for `ids` (1 unit per 50), upsert live ones, and mark missing ones gone."""
+    if not ids:
+        return [], []
     rows = yt_api.fetch_videos(yt, ids)
     db.upsert_videos(con, rows)
     got = {r["video_id"] for r in rows}
@@ -237,6 +233,32 @@ def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = Fa
     con.executemany("UPDATE videos SET gone_at = COALESCE(gone_at, ?) WHERE video_id = ?",
                     [(db.now_iso(), i) for i in gone])
     con.commit()
+    return rows, gone
+
+
+def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = False, smart: bool = False) -> int:
+    """Update views/likes/comment counts (1 unit per 50 clips). With smart=True (used by update.py),
+    only refresh clips that can affect eligibility or display (>=10 h, set parts, user_status, or
+    finished stories) plus gone clips checked >30 days ago; short standalone clips are refreshed on
+    demand when they join a candidate set."""
+    if all_videos and smart:
+        ids = [r["video_id"] for r in con.execute(f"""
+            SELECT video_id FROM videos
+            WHERE duplicate_of IS NULL
+              AND (gone_at IS NULL OR stats_updated_at IS NULL
+                   OR julianday('now') - julianday(stats_updated_at) >= {SMART_REFRESH_GONE_DAYS})
+              AND (duration_seconds >= {db.MIN_DURATION_SECONDS}
+                   OR video_id IN (SELECT video_id FROM set_parts)
+                   OR video_id IN (SELECT video_id FROM user_status)
+                   OR video_id IN (SELECT video_id FROM finish_checks WHERE verdict = 'done'))""")]
+    elif all_videos:
+        ids = [r["video_id"] for r in con.execute("SELECT video_id FROM videos WHERE duplicate_of IS NULL")]
+    else:
+        marks = ",".join("?" * len(statuses))
+        ids = [r["video_id"] for r in con.execute(
+            f"SELECT video_id FROM user_status WHERE status IN ({marks})", statuses)]
+    before = _eligible_ids(con)
+    rows, gone = _refresh_video_ids(con, yt, ids)
     log(f"อัปเดตยอดวิว/ไลก์ {len(rows)} คลิป"
         + (f" · ไม่พบบน YouTube แล้ว (ถูกลบ/ปิด) {len(gone)} คลิป — ซ่อนจากเว็บ" if gone else ""))
     if all_videos:
@@ -594,7 +616,8 @@ def import_scores(con, path: Path) -> int:
         if "finished" in it:
             db.set_finished(con, it["video_id"], it["finished"], it.get("finished_note"))
         else:  # a story judged finished by finish-verdicts keeps its tag without repeating it here
-            fc = con.execute("SELECT note FROM finish_checks WHERE video_id = ? AND verdict = 'done'",
+            fc = con.execute("""SELECT note FROM finish_checks WHERE verdict = 'done'
+                                  AND video_id IN (SELECT video_id FROM set_parts WHERE set_id = ?1 UNION SELECT ?1)""",
                              (it["video_id"],)).fetchone()
             if fc:
                 db.set_finished(con, it["video_id"], True, fc["note"])
@@ -636,11 +659,13 @@ def finish_evidence(rows, ch) -> tuple[bool, list[str]]:
     return True, pick + other[:FINISH_LINES - len(pick)]
 
 
-def finish_triage(con, candidates: list[str], library: list[str]) -> tuple[Path | None, int, int]:
+def finish_triage(con, candidates: list[str], library: list[str],
+                  group_notes: dict[str, str] | None = None) -> tuple[Path | None, int, int]:
     """Writes the finish pack. Clips with no talk of an ending are settled as nosignal right here
     (no reading). Returns (pack path or None, clips to read, nosignal)."""
     blocks: dict[str, list[str]] = {"new": [], "lib": []}
     n_read = n_none = 0
+    notes = group_notes or {}
     for kind, ids in (("new", candidates), ("lib", library)):
         for vid in ids:
             v = con.execute("SELECT v.title, v.duration_seconds, v.view_count, c.title AS ct, c.handle "
@@ -653,7 +678,8 @@ def finish_triage(con, candidates: list[str], library: list[str]) -> tuple[Path 
                 n_none += 1
                 continue
             n_read += 1
-            blocks[kind] += [f"{vid} | {v['duration_seconds'] / 3600:.1f}h | {_short(v['view_count'])} | {_norm(v['title'])[:60]}",
+            extra = f" {notes[vid]}" if vid in notes else ""
+            blocks[kind] += [f"{vid} | {v['duration_seconds'] / 3600:.1f}h{extra} | {_short(v['view_count'])} | {_norm(v['title'])[:60]}",
                              *lines]
     con.commit()
     if not n_read:

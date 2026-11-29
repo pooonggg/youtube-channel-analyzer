@@ -355,9 +355,15 @@ def step_new_clips(con, yt, run: Run, new_channel_max: int) -> None:
 
 
 def step_refresh(con, yt, run: Run) -> None:
-    n = con.execute("SELECT COUNT(*) FROM videos WHERE duplicate_of IS NULL").fetchone()[0]
+    n = con.execute(f"""SELECT COUNT(*) FROM videos WHERE duplicate_of IS NULL
+                          AND (gone_at IS NULL OR stats_updated_at IS NULL
+                               OR julianday('now') - julianday(stats_updated_at) >= {ingest.SMART_REFRESH_GONE_DAYS})
+                          AND (duration_seconds >= {db.MIN_DURATION_SECONDS}
+                               OR video_id IN (SELECT video_id FROM set_parts)
+                               OR video_id IN (SELECT video_id FROM user_status)
+                               OR video_id IN (SELECT video_id FROM finish_checks WHERE verdict = 'done'))""").fetchone()[0]
     ensure_budget(con, math.ceil(n / 50) + 1, "อัปเดตยอดวิว")
-    ingest.refresh_stats(con, yt, [], log=lambda m: run.log("[4] " + m), all_videos=True)
+    ingest.refresh_stats(con, yt, [], log=lambda m: run.log("[4] " + m), all_videos=True, smart=True)
 
 
 _GENERIC = re.compile(r"พากย์ไทย|พากย์|ซับไทย|มังงะ|มังฮวา|มังฮัว|การ์ตูน|อนิเมะ|อนิเม|นิยาย|ตอนที่|ตอน|ภาค|ซีซั่?น|"
@@ -427,12 +433,11 @@ def story_base(title: str) -> str:
     return norm_title(_MARKS.sub(" ", title))
 
 
-def set_candidates(con, min_ratio: float = 0.8) -> list[str]:
-    """Rule-based only — nothing is grouped here. Same channel, cleaned titles nearly the same
-    (>= min_ratio, the user's rule 2026-11-12: unsure = separate stories), each clip within
-    db.SET_MAX_GAP_DAYS of the previous one, and together long enough + watched enough to qualify."""
+def candidate_groups(con, min_ratio: float = 0.8) -> list[list]:
+    """Same-channel ungrouped clips (>=30 min) whose cleaned titles match (>= min_ratio) or link to
+    each other within SET_MAX_GAP_DAYS. Returns groups of >=2 clips in upload order."""
     rows = con.execute(f"""SELECT v.video_id, v.channel_id, v.title, v.published_at, v.duration_seconds, v.view_count,
-                                  v.description, c.title AS ch, ({db.SINGLE_ELIGIBLE_SQL}) AS el
+                                  v.description, v.stats_updated_at, c.title AS ch, ({db.SINGLE_ELIGIBLE_SQL}) AS el
                            FROM videos v JOIN channels c USING (channel_id)
                            WHERE {db.TRACKED_CHANNELS_SQL} AND v.duplicate_of IS NULL AND v.gone_at IS NULL
                              AND v.duration_seconds >= 1800
@@ -453,8 +458,7 @@ def set_candidates(con, min_ratio: float = 0.8) -> list[str]:
             return i
         for i in range(len(lst)):
             for j in range(i + 1, len(lst)):
-                if (datetime.fromisoformat(lst[j]["published_at"].replace("Z", "+00:00"))
-                        - datetime.fromisoformat(lst[i]["published_at"].replace("Z", "+00:00"))).days > db.SET_MAX_GAP_DAYS:
+                if (_ts(lst[j]["published_at"]) - _ts(lst[i]["published_at"])).days > db.SET_MAX_GAP_DAYS:
                     break
                 linked = lst[j]["video_id"] in (lst[i]["description"] or "") or lst[i]["video_id"] in (lst[j]["description"] or "")
                 if not linked and (len(bases[i]) < 8 or len(bases[j]) < 8):
@@ -464,18 +468,59 @@ def set_candidates(con, min_ratio: float = 0.8) -> list[str]:
         groups: dict[int, list] = {}
         for i in range(len(lst)):
             groups.setdefault(find(i), []).append(lst[i])
-        for g in groups.values():
-            if len(g) < 2 or sum(r["duration_seconds"] for r in g) <= db.MIN_DURATION_SECONDS:
+        out.extend(g for g in groups.values() if len(g) >= 2)
+    return out
+
+
+def refresh_candidate_groups(con, yt, run: Run) -> None:
+    """Short clips (<10 h) are skipped by smart refresh while standalone; when a later part pushes a
+    multi-part story over 10 h and its stored views still look too low, refresh only those parts now."""
+    now = datetime.now(timezone.utc)
+    age = lambda r: (now - _ts(r["published_at"])).total_seconds() / 86400
+    stale_ids: list[str] = []
+    seen: set[str] = set()
+    for g in candidate_groups(con):
+        if sum(r["duration_seconds"] for r in g) <= db.MIN_DURATION_SECONDS:
+            continue
+        if any((r["view_count"] or 0) > db.required_views(age(r)) for r in g):
+            continue
+        for r in g:
+            if r["video_id"] in seen:
                 continue
-            age = lambda r: (datetime.now(timezone.utc) - datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))).total_seconds() / 86400
-            if not any((r["view_count"] or 0) > db.required_views(age(r)) for r in g):
-                continue
-            out.append(f"- ช่อง {g[0]['ch']} · {len(g)} คลิป รวม {sum(r['duration_seconds'] for r in g) / 3600:.1f} ชม. (ก่อนตัดส่วนที่ทับ)")
-            for r in g:
-                rng = episode_range(r["title"])
-                tag = f" [{rng[0]} {rng[1]}–{rng[2]}]" if rng else ""
-                out.append(f"  - `{r['video_id']}` {r['published_at'][:10]} {r['duration_seconds'] / 3600:.1f}h "
-                           f"{ingest._short(r['view_count'])} วิว{' (เข้าเกณฑ์เดี่ยวอยู่แล้ว)' if r['el'] else ''}{tag} | {r['title'][:80]}")
+            updated = r["stats_updated_at"]
+            if updated is None or (now - _ts(updated)).total_seconds() >= 12 * 3600:
+                seen.add(r["video_id"])
+                stale_ids.append(r["video_id"])
+    if not stale_ids:
+        return
+    ensure_budget(con, math.ceil(len(stale_ids) / 50), "อัปเดตยอดวิวชุดตอนที่อาจเข้าเกณฑ์")
+    rows, gone = ingest._refresh_video_ids(con, yt, stale_ids)
+    run.log(f"[4c] อัปเดตยอดวิวคลิปสั้นที่อาจรวมชุด >10 ชม. {len(rows)} คลิป"
+            + (f" (หาย {len(gone)})" if gone else "") + f" · {quota_note(con)}")
+
+
+def set_candidates(con, min_ratio: float = 0.8) -> list[str]:
+    """Rule-based only — nothing is grouped here. Same channel, cleaned titles nearly the same
+    (>= min_ratio, the user's rule 2026-11-12: unsure = separate stories), each clip within
+    db.SET_MAX_GAP_DAYS of the previous one, and together long enough + watched enough to qualify
+    (or >=4 h and confirmed finished)."""
+    done_ids = {r[0] for r in con.execute("SELECT video_id FROM finish_checks WHERE verdict = 'done'")}
+    now = datetime.now(timezone.utc)
+    age = lambda r: (now - _ts(r["published_at"])).total_seconds() / 86400
+    out = []
+    for g in candidate_groups(con, min_ratio):
+        dur = sum(r["duration_seconds"] for r in g)
+        views_ok = any((r["view_count"] or 0) > db.required_views(age(r)) for r in g)
+        fin_ok = dur >= db.MIN_FINISHED_SECONDS and any(r["video_id"] in done_ids for r in g)
+        if not ((dur > db.MIN_DURATION_SECONDS and views_ok) or fin_ok):
+            continue
+        fin_tag = " · จบแล้ว 4–10 ชม." if fin_ok and dur <= db.MIN_DURATION_SECONDS else ""
+        out.append(f"- ช่อง {g[0]['ch']} · {len(g)} คลิป รวม {dur / 3600:.1f} ชม. (ก่อนตัดส่วนที่ทับ{fin_tag})")
+        for r in g:
+            rng = episode_range(r["title"])
+            tag = f" [{rng[0]} {rng[1]}–{rng[2]}]" if rng else ""
+            out.append(f"  - `{r['video_id']}` {r['published_at'][:10]} {r['duration_seconds'] / 3600:.1f}h "
+                       f"{ingest._short(r['view_count'])} วิว{' (เข้าเกณฑ์เดี่ยวอยู่แล้ว)' if r['el'] else ''}{tag} | {r['title'][:80]}")
     return out
 
 
@@ -639,20 +684,56 @@ def step_comments(con, yt, run: Run) -> None:
                  f"({yt_api.ERROR_TH.get(r['comments_status'], r['comments_status'])}) — ให้คะแนนจากสถิติอย่างเดียว")
 
 
+def group_finish_candidates(con) -> tuple[list[str], dict[str, str]]:
+    """Last part of a Thai 4-10 h multi-part group (whose individual parts can each be <4 h) that
+    is old enough to have ending comments and hasn't been finish-checked yet."""
+    langs = db.channel_languages(con)
+    checks = {r["video_id"]: r for r in con.execute("SELECT video_id, verdict, checked_at FROM finish_checks")}
+    now = datetime.now(timezone.utc)
+    ids: list[str] = []
+    notes: dict[str, str] = {}
+    for g in candidate_groups(con):
+        dur = sum(r["duration_seconds"] for r in g)
+        if not (db.MIN_FINISHED_SECONDS <= dur <= db.MIN_DURATION_SECONDS):
+            continue
+        if langs.get(g[0]["channel_id"], "th") != "th":
+            continue
+        last = g[-1]
+        if (now - _ts(last["published_at"])).days < db.FINISH_MIN_AGE_DAYS:
+            continue
+        fc = checks.get(last["video_id"])
+        if fc and not (fc["verdict"] in ("nosignal", "unsure")
+                       and (now - _ts(fc["checked_at"])).days >= db.FINISH_RECHECK_DAYS):
+            continue
+        notes[last["video_id"]] = f"[ชุด {len(g)} คลิป {dur / 3600:.1f}h: {', '.join(r['video_id'] for r in g)}]"
+        if last["duration_seconds"] < db.MIN_FINISHED_SECONDS:
+            ids.append(last["video_id"])
+    return ids, notes
+
+
 def step_finish(con, yt, run: Run) -> None:
     """Finished stories of 4 h+ (user 2026-11-12): a 1-unit comment sample per clip, code keeps only the
     lines about an ending, Claude judges those lines (finish pack). Each clip is judged once."""
-    cands = [r["video_id"] for r in db.finish_candidates(con)]
+    single = [r["video_id"] for r in db.finish_candidates(con)]
+    grp_ids, group_notes = group_finish_candidates(con)
+    cands = list(dict.fromkeys(single + grp_ids))
     need = [vid for vid in cands if con.execute(
         "SELECT 1 FROM videos v LEFT JOIN finish_checks f USING (video_id) WHERE v.video_id = ? "
         "AND (v.comments_fetched_at IS NULL OR f.video_id IS NOT NULL)", (vid,)).fetchone()]
     run.log(f"[8] ตรวจเรื่องจบ: คลิป 4 ชม.+ นอกคลังที่ยังไม่เคยตรวจ {len(cands)} คลิป (ต้องดึงคอมเมนต์ {len(need)})")
     got: list[str] = []
     if need:
+        batch = need[:FINISH_SAMPLE_PER_RUN]
         try:
-            ensure_budget(con, min(len(need), FINISH_SAMPLE_PER_RUN), "ตัวอย่างคอมเมนต์ตรวจเรื่องจบ")
-            for i in range(0, min(len(need), FINISH_SAMPLE_PER_RUN), 50):
-                chunk = need[i:i + 50]
+            stale = [r[0] for r in con.execute(
+                f"SELECT video_id FROM videos WHERE video_id IN ({','.join('?' * len(batch))}) "
+                "AND (stats_updated_at IS NULL OR julianday('now') - julianday(stats_updated_at) >= 1)", batch)]
+            if stale:
+                ensure_budget(con, math.ceil(len(stale) / 50), "อัปเดตยอดวิวคลิปตรวจเรื่องจบ")
+                ingest._refresh_video_ids(con, yt, stale)
+            ensure_budget(con, len(batch), "ตัวอย่างคอมเมนต์ตรวจเรื่องจบ")
+            for i in range(0, len(batch), 50):
+                chunk = batch[i:i + 50]
                 ensure_budget(con, len(chunk), "ตัวอย่างคอมเมนต์ตรวจเรื่องจบ")
                 ingest._fetch_comments_into(con, yt, chunk, lambda m: None, sample=True)
                 got += chunk
@@ -660,7 +741,7 @@ def step_finish(con, yt, run: Run) -> None:
             run.warn(str(e) if isinstance(e, QuotaLow) else yt_api.error_message_th(e))
     ready = [vid for vid in cands if vid not in need or vid in got]
     lib = ingest.library_unchecked(con)
-    run.finish_pack, n_read, n_none = ingest.finish_triage(con, ready, lib)
+    run.finish_pack, n_read, n_none = ingest.finish_triage(con, ready, lib, group_notes=group_notes)
     run.section("ตรวจเรื่องจบ (4 ชม.+ ที่จบจริงเข้าคลังได้)", [
         f"- ดึงตัวอย่างคอมเมนต์ {len(got)} คลิป (คลิปละ 1 unit) · ไม่มีใครพูดถึงตอนจบ {n_none} คลิป (ตัดทิ้ง ไม่ต้องอ่าน)",
         f"- รอ Claude ตัดสิน {n_read} คลิป" + (f" → `{run.finish_pack.relative_to(ROOT).as_posix()}`" if run.finish_pack else ""),
@@ -717,6 +798,7 @@ def full_run(con, run: Run, publish: bool, new_channel_max: int) -> None:
         subs = step_channels(con, yt, run)
         step_new_clips(con, yt, run, new_channel_max)
         step_refresh(con, yt, run)
+        refresh_candidate_groups(con, yt, run)
         if subs:
             step_screen(con, yt, run, *subs)
     except (QuotaLow, HttpError) as e:

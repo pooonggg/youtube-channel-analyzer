@@ -73,6 +73,8 @@ def load_data() -> tuple[list[dict], dict]:
         WHERE {db.IN_LIBRARY_SQL}
         ORDER BY s.score IS NULL, s.score DESC, COALESCE(s.tie_rank, 9999), v.view_count DESC""").fetchall()
     set_rows = {r["set_id"]: r for r in con.execute("SELECT * FROM sets")}
+    done_sets = {r["set_id"]: r["note"] for r in con.execute(
+        "SELECT p.set_id, f.note FROM set_parts p JOIN finish_checks f USING (video_id) WHERE f.verdict = 'done'")}
     langs = db.channel_languages(con)
     con.close()
     videos, ranks = [], {}  # Thai-dub clips and other-language clips are ranked separately (separate tabs)
@@ -86,6 +88,11 @@ def load_data() -> tuple[list[dict], dict]:
         if score is not None:
             ranks[foreign] = ranks.get(foreign, 0) + 1
         tag, rest = split_summary(r["summary"]) if unit else ("", "")
+        fin = r["finished"]
+        fin_note = r["finished_note"]
+        if unit and sid and fin is None and sid in done_sets:
+            fin = 1
+            fin_note = done_sets[sid]
         videos.append({
             "tag": html.escape(tag),
             "lang": lang, "foreign": foreign, "langLabel": db.LANGUAGE_LABELS.get(lang, lang),
@@ -96,8 +103,8 @@ def load_data() -> tuple[list[dict], dict]:
             "score": score, "rank": ranks[foreign] if score is not None else None,
             "summary": md_to_html(rest) if unit else "", "reasons": html.escape(r["reasons"] or "") if unit else "",
             "series": r["series"] if unit else None, "order": r["series_order"] if unit else None,
-            "finished": bool(r["finished"]) if unit and r["finished"] is not None else None,
-            "finNote": html.escape(r["finished_note"] or "") if unit else "",
+            "finished": bool(fin) if unit and fin is not None else None,
+            "finNote": html.escape(fin_note or "") if unit else "",
             "set": sid, "part": r["part_order"], "plabel": r["label"] or "",
             "counted": bool(r["counted"]) if sid else True, "overlap": r["overlap_note"] or "",
             "added": r["added_at"] or "",   # appended to an existing set as a new episode
