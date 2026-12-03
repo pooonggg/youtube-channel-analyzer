@@ -221,27 +221,43 @@ SMART_REFRESH_GONE_DAYS = 30
 
 
 def _refresh_video_ids(con, yt, ids: list[str]) -> tuple[list[dict], list[str]]:
-    """Fetch metadata for `ids` (1 unit per 50), upsert live ones, and mark missing ones gone."""
+    """Fetch metadata for `ids` (1 unit per 50), upsert live/unavailable ones, and mark missing ones gone."""
     if not ids:
         return [], []
     rows = yt_api.fetch_videos(yt, ids)
     db.upsert_videos(con, rows)
     got = {r["video_id"] for r in rows}
-    gone = [i for i in ids if i not in got]
+    missing = [i for i in ids if i not in got]
+    blocked = [r["video_id"] for r in rows if r.get("unavailable_reason")]
     # videos.list returns nothing for deleted/private clips -> hide them (a later refresh that gets the
     # clip back clears gone_at again in upsert_videos)
-    con.executemany("UPDATE videos SET gone_at = COALESCE(gone_at, ?) WHERE video_id = ?",
-                    [(db.now_iso(), i) for i in gone])
+    con.executemany(
+        "UPDATE videos SET gone_at = COALESCE(gone_at, ?), gone_reason = COALESCE(gone_reason, 'not_found') WHERE video_id = ?",
+        [(db.now_iso(), i) for i in missing],
+    )
     con.commit()
-    return rows, gone
+    live_rows = [r for r in rows if not r.get("unavailable_reason")]
+    return live_rows, missing + blocked
 
 
-def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = False, smart: bool = False) -> int:
+def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = False, smart: bool = False,
+                  library_only: bool = False) -> int:
     """Update views/likes/comment counts (1 unit per 50 clips). With smart=True (used by update.py),
     only refresh clips that can affect eligibility or display (>=10 h, set parts, user_status, or
     finished stories) plus gone clips checked >30 days ago; short standalone clips are refreshed on
     demand when they join a candidate set."""
-    if all_videos and smart:
+    if library_only:
+        ids = [r["video_id"] for r in con.execute(f"""
+            SELECT DISTINCT v.video_id FROM videos v
+            WHERE {db.IN_LIBRARY_SQL}
+               OR v.video_id IN (
+                    SELECT video_id FROM videos
+                    WHERE duplicate_of IS NULL AND gone_at IS NULL
+                      AND duration_seconds >= {db.MIN_DURATION_SECONDS}
+                      AND (julianday('now') - julianday(published_at)) <= {db.RISING_MAX_AGE_DAYS}
+                      AND COALESCE(view_count, 0) >= {db.RISING_MIN_VIEWS}
+               )""")]
+    elif all_videos and smart:
         ids = [r["video_id"] for r in con.execute(f"""
             SELECT video_id FROM videos
             WHERE duplicate_of IS NULL
@@ -260,8 +276,8 @@ def refresh_stats(con, yt, statuses: list[str], log=print, all_videos: bool = Fa
     before = _eligible_ids(con)
     rows, gone = _refresh_video_ids(con, yt, ids)
     log(f"อัปเดตยอดวิว/ไลก์ {len(rows)} คลิป"
-        + (f" · ไม่พบบน YouTube แล้ว (ถูกลบ/ปิด) {len(gone)} คลิป — ซ่อนจากเว็บ" if gone else ""))
-    if all_videos:
+        + (f" · ไม่พบบน YouTube / ถูกบล็อก {len(gone)} คลิป — ซ่อนจากเว็บ" if gone else ""))
+    if all_videos or library_only:
         after = _eligible_ids(con)
         scored = {r["video_id"] for r in con.execute("SELECT video_id FROM scores")}
         new = sorted(after - before)
@@ -807,6 +823,7 @@ def main() -> int:
     sub.add_parser("comments")
     s = sub.add_parser("refresh"); s.add_argument("--status", default="interested,watched")
     s.add_argument("--all", action="store_true")
+    s.add_argument("--library", action="store_true")
     s = sub.add_parser("import-status"); s.add_argument("file", type=Path)
     sub.add_parser("pull-status")
     sub.add_parser("stats")
@@ -971,7 +988,7 @@ def main() -> int:
             print(f"คลิปเข้าเกณฑ์ที่ยังไม่มีคอมเมนต์: {len(ids)}")
             _fetch_comments_into(con, yt, ids, print)
         elif args.cmd == "refresh":
-            refresh_stats(con, yt, args.status.split(","), all_videos=args.all)
+            refresh_stats(con, yt, args.status.split(","), all_videos=args.all, library_only=args.library)
     except HttpError as e:
         print(yt_api.error_message_th(e), file=sys.stderr)
         return 1

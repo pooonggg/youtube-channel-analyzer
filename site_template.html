@@ -597,6 +597,34 @@ const RISING_UNITS = (DATA.rising || []).map(v => {
   return { ...v, pubTs, vpd, likePct, momentum: vpd * Math.max(0.2, likePct), search: v.title.toLowerCase() };
 });
 const unitById = Object.fromEntries([...RISING_UNITS, ...UNITS].map(u => [u.id, u]));
+const deadIds = new Set();
+const liveUnits = list => list.filter(u => !deadIds.has(u.id));
+let deadTimer = null;
+function markDead(unitId) {
+  if (!navigator.onLine || deadIds.has(unitId)) return;
+  deadIds.add(unitId);
+  clearTimeout(deadTimer);
+  deadTimer = setTimeout(() => { renderTabs(); render(false); }, 120);
+}
+function wireThumb(img, vid, unitId) {
+  if (!img) return;
+  const onErr = () => {
+    if (!navigator.onLine) return;
+    if (!img.dataset.fb) {
+      img.dataset.fb = "hq";
+      img.src = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    } else {
+      markDead(unitId);
+    }
+  };
+  img.addEventListener("error", onErr);
+  img.addEventListener("load", () => {
+    if (img.dataset.fb === "hq" && img.naturalWidth === 120 && img.naturalHeight === 90) {
+      markDead(unitId);
+    }
+  });
+  if (img.complete && img.naturalWidth === 0) onErr();
+}
 const groups = {};
 for (const u of UNITS) if (u.series) (groups[u.series] ??= []).push(u);
 for (const k in groups) groups[k].sort((a, b) => a.order - b.order);
@@ -704,6 +732,8 @@ function card(u, i, featured) {
       <p class="c-meta"><span class="ch">${esc(u.ch)}</span> · ${u.isSet ? "วิวรวม " : ""}${shortNum(u.views)} วิว · ${u.isSet ? "คลิปล่าสุด " : ""}${timeAgo(u.pubTs)}</p>
     </div>
     <div class="acts">${actButtons(u)}</div>`;
+  const thumbVid = u.isSet && u.parts.length ? u.parts[0].id : u.id;
+  wireThumb(el.querySelector(".poster img"), thumbVid, u.id);
   return el;
 }
 
@@ -721,7 +751,7 @@ function render(touchPrefs = false) {
   saveFilters(touchPrefs);
   const q = state.q.trim().toLowerCase();
   const isRising = state.tab === "rising";
-  const tabUnits = isRising ? RISING_UNITS : UNITS.filter(inTab);
+  const tabUnits = liveUnits(isRising ? RISING_UNITS : UNITS.filter(inTab));
   // ช่องที่เลือกไว้ในอีกแท็บไม่มีผลกับแท็บนี้ (ไม่อย่างนั้นสลับแท็บแล้วจะว่างเปล่า)
   const chSel = new Set(tabUnits.map(u => u.ch).filter(c => state.channels.has(c)));
   const list = sorted(tabUnits.filter(u =>
@@ -866,6 +896,7 @@ function openDetail(id) {
       </div>
     </div>`;
   const d = document.getElementById("detail");
+  wireThumb(p.querySelector(".d-hero img"), u.isSet && u.parts.length ? u.parts[0].id : u.id, u.id);
   if (!d.open) d.showModal();
 }
 document.getElementById("detail").addEventListener("click", e => {
@@ -884,7 +915,7 @@ function opt(label, count, on, onClick) {
   b.onclick = onClick; return b;
 }
 function renderFilterOpts() {
-  const tabUnits = state.tab === "rising" ? RISING_UNITS : UNITS.filter(inTab);
+  const tabUnits = liveUnits(state.tab === "rising" ? RISING_UNITS : UNITS.filter(inTab));
   const so = document.getElementById("statusOpts"); so.replaceChildren();
   for (const [k, label] of Object.entries(STATUS_FILTER)) {
     const n = tabUnits.filter(u => (statusOf(u) ?? "none") === k).length;
@@ -921,9 +952,10 @@ dlg("resetFilters").onclick = () => { resetAll(); render(true); };
 
 function renderTabs() {
   const tabs = dlg("langTabs");
-  const nOther = UNITS.filter(u => u.foreign).length;
-  const nRising = RISING_UNITS.length;
-  const defs = [["th", "พากย์ไทย", UNITS.length - nOther]];
+  const live = liveUnits(UNITS);
+  const nOther = live.filter(u => u.foreign).length;
+  const nRising = liveUnits(RISING_UNITS).length;
+  const defs = [["th", "พากย์ไทย", live.length - nOther]];
   if (nRising) defs.push(["rising", "🔥 ใหม่น่าจับตา", nRising]);
   if (nOther) defs.push(["other", "ภาษาอื่น", nOther]);
   tabs.hidden = defs.length <= 1;

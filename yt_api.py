@@ -16,6 +16,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 THUMB_ORDER = ["maxres", "standard", "high", "medium", "default"]
+DEFAULT_REGION = "TH"
 
 ERROR_TH = {
     "commentsDisabled": "วิดีโอนี้ปิดคอมเมนต์",
@@ -151,10 +152,26 @@ def fetch_new_video_ids(yt, playlist_id: str, known: set[str], max_videos: int, 
     return ids[:max_videos]
 
 
+def unavailable_reason(item: dict, region: str = DEFAULT_REGION) -> str | None:
+    """Return a short reason when a video cannot be watched in `region`, else None."""
+    st = item.get("status") or {}
+    up = st.get("uploadStatus")
+    if up and up not in ("processed", "uploaded"):
+        return f"upload_{up}"
+    if st.get("privacyStatus") == "private":
+        return "private"
+    rr = (item.get("contentDetails") or {}).get("regionRestriction") or {}
+    if region in (rr.get("blocked") or []):
+        return f"blocked_{region}"
+    if "allowed" in rr and region not in (rr.get("allowed") or []):
+        return f"blocked_{region}"
+    return None
+
+
 def fetch_videos(yt, ids: list[str]) -> list[dict]:
     rows = []
     for i in range(0, len(ids), 50):
-        resp = _run(yt.videos().list(part="snippet,contentDetails,statistics", id=",".join(ids[i:i + 50])))
+        resp = _run(yt.videos().list(part="snippet,contentDetails,statistics,status", id=",".join(ids[i:i + 50])))
         for v in resp.get("items", []):
             sn, stats, cd = v["snippet"], v.get("statistics", {}), v["contentDetails"]
             rows.append({
@@ -168,6 +185,7 @@ def fetch_videos(yt, ids: list[str]) -> list[dict]:
                 "comment_count": _int(stats, "commentCount"),
                 "thumbnail_url": best_thumb(sn.get("thumbnails", {}), ["maxres", "standard", "high", "medium", "default"]),
                 "description": (sn.get("description") or "")[:4000],
+                "unavailable_reason": unavailable_reason(v),
             })
     return rows
 

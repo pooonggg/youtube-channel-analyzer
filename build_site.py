@@ -73,7 +73,7 @@ def load_data() -> tuple[list[dict], dict]:
     con = db.connect()
     rows = con.execute(f"""
         SELECT v.video_id, v.channel_id, v.title, v.published_at, v.duration_seconds, v.view_count, v.like_count,
-               v.comment_count, v.thumbnail_url, c.title AS channel, c.url AS channel_url,
+               v.comment_count, v.thumbnail_url, v.gone_at, c.title AS channel, c.url AS channel_url,
                s.score, s.tie_rank, s.summary, s.reasons, s.series, s.series_order,
                s.subscores_json, s.details_json, s.rubric_version,
                COALESCE(s.finished, CASE WHEN f.verdict = 'done' THEN 1 END) AS finished,
@@ -90,6 +90,8 @@ def load_data() -> tuple[list[dict], dict]:
     con.close()
     videos, ranks = [], {}  # Thai-dub clips and other-language clips are ranked separately (separate tabs)
     sets: dict[str, dict] = {}
+    dead_leads: set[str] = set()
+    thumb_by_id: dict[str, str | None] = {}
     for r in rows:
         lang = langs.get(r["channel_id"], "th")
         foreign = lang != "th"
@@ -106,6 +108,10 @@ def load_data() -> tuple[list[dict], dict]:
         if unit and sid and fin is None and sid in done_sets:
             fin = 1
             fin_note = done_sets[sid]
+        if r["gone_at"] is None:
+            thumb_by_id[r["video_id"]] = r["thumbnail_url"]
+        elif sid == r["video_id"]:
+            dead_leads.add(sid)
         videos.append({
             "tag": html.escape(tag),
             "lang": lang, "foreign": foreign, "langLabel": db.LANGUAGE_LABELS.get(lang, lang),
@@ -126,17 +132,24 @@ def load_data() -> tuple[list[dict], dict]:
         if sid:
             st = sets.setdefault(sid, {"title": set_rows[sid]["title"], "note": set_rows[sid]["note"] or "",
                                        "parts": [], "dur": 0, "views": 0, "likes": 0, "comments": 0, "newAt": ""})
-            st["newAt"] = max(st["newAt"], r["added_at"] or "")
-            st["parts"].append((r["part_order"], r["video_id"]))
-            if r["counted"]:
-                st["dur"] += r["duration_seconds"] or 0
-            st["views"] += r["view_count"] or 0
-            st["likes"] += r["like_count"] or 0
-            st["comments"] += r["comment_count"] or 0
-    for st in sets.values():
+            if r["gone_at"] is None:
+                st["newAt"] = max(st["newAt"], r["added_at"] or "")
+                st["parts"].append((r["part_order"], r["video_id"]))
+                if r["counted"]:
+                    st["dur"] += r["duration_seconds"] or 0
+                st["views"] += r["view_count"] or 0
+                st["likes"] += r["like_count"] or 0
+                st["comments"] += r["comment_count"] or 0
+    for sid, st in sets.items():
         st["parts"] = [vid for _, vid in sorted(st["parts"])]
         st["n"] = len(st["parts"])
         st["durText"] = yt_api.fmt_duration(st["dur"])
+    if dead_leads:
+        by_id = {v["id"]: v for v in videos}
+        for sid in dead_leads:
+            parts = sets.get(sid, {}).get("parts") or []
+            if parts and sid in by_id:
+                by_id[sid]["thumb"] = thumb_by_id.get(parts[0])
     return videos, sets
 
 

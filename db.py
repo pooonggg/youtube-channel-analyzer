@@ -157,8 +157,8 @@ MIGRATIONS = {
     # first_seen_at: when this library first saw the clip (set once, used by the run report)
     "videos": {"duplicate_of": "TEXT", "manual_duplicate_of": "TEXT", "first_seen_at": "TEXT",
                # description: from the same videos.list call (no extra units) — helps link parts of a set
-               # gone_at: a full refresh no longer got the clip back (deleted / made private) -> hidden
-               "description": "TEXT", "gone_at": "TEXT"},
+               # gone_at: a full refresh no longer got the clip back (deleted / private / region-blocked) -> hidden
+               "description": "TEXT", "gone_at": "TEXT", "gone_reason": "TEXT"},
     # origin: NULL/'manual' = added by hand with `ingest.py channel`, 'subscription' = from the
     # viewing account's subscriptions · subscribed: 1 while that account still follows it
     # language: audio language of the channel's clips — NULL = guess from titles (see channel_languages),
@@ -201,15 +201,28 @@ def upsert_videos(con, rows: list[dict]) -> None:
     ts = now_iso()
     con.executemany(
         """INSERT INTO videos (video_id, channel_id, title, published_at, duration_seconds,
-             view_count, like_count, comment_count, thumbnail_url, stats_updated_at, first_seen_at, description)
+             view_count, like_count, comment_count, thumbnail_url, stats_updated_at, first_seen_at,
+             description, gone_at, gone_reason)
            VALUES (:video_id, :channel_id, :title, :published_at, :duration_seconds,
-             :view_count, :like_count, :comment_count, :thumbnail_url, :ts, :ts, :description)
+             :view_count, :like_count, :comment_count, :thumbnail_url, :ts, :ts,
+             :description, :gone_at, :gone_reason)
            ON CONFLICT(video_id) DO UPDATE SET title=excluded.title,
              duration_seconds=excluded.duration_seconds, view_count=excluded.view_count,
              like_count=excluded.like_count, comment_count=excluded.comment_count,
              thumbnail_url=excluded.thumbnail_url, stats_updated_at=excluded.stats_updated_at,
-             description=COALESCE(excluded.description, description), gone_at=NULL""",
-        [{"description": None, **r, "ts": ts} for r in rows],
+             description=COALESCE(excluded.description, description),
+             gone_at=CASE WHEN excluded.gone_at IS NOT NULL THEN COALESCE(videos.gone_at, excluded.gone_at) ELSE NULL END,
+             gone_reason=excluded.gone_reason""",
+        [
+            {
+                "description": None,
+                **r,
+                "ts": ts,
+                "gone_at": ts if r.get("unavailable_reason") else None,
+                "gone_reason": r.get("unavailable_reason"),
+            }
+            for r in rows
+        ],
     )
 
 
