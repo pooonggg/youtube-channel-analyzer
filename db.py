@@ -173,7 +173,8 @@ MIGRATIONS = {
     # the set when it was scored)
     "set_parts": {"added_at": "TEXT", "reviewed": "INTEGER"},
     "scores": {"tie_rank": "INTEGER", "series": "TEXT", "series_order": "INTEGER",
-               "finished": "INTEGER", "finished_note": "TEXT"},
+               "finished": "INTEGER", "finished_note": "TEXT",
+               "rubric_version": "TEXT", "subscores_json": "TEXT", "details_json": "TEXT"},
 }
 
 
@@ -249,6 +250,26 @@ def upsert_score(con, video_id: str, score: float, summary: str, reasons: str, c
              reasons=excluded.reasons, comments_seen=excluded.comments_seen, tie_rank=excluded.tie_rank,
              series=excluded.series, series_order=excluded.series_order, scored_at=excluded.scored_at""",
         (video_id, score, summary, reasons, comments_seen, tie_rank, series, series_order, now_iso()),
+    )
+
+
+def upsert_score_v2(con, video_id: str, score: float, summary: str, reasons: str, comments_seen: int,
+                    rubric_version: str, subscores_json: str, details_json: str) -> None:
+    """Write or update a v2.x Gemini score while preserving tie_rank, series, and finished metadata."""
+    con.execute(
+        """INSERT INTO scores (video_id, score, summary, reasons, comments_seen, rubric_version,
+             subscores_json, details_json, scored_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(video_id) DO UPDATE SET
+             score=excluded.score,
+             summary=excluded.summary,
+             reasons=excluded.reasons,
+             comments_seen=excluded.comments_seen,
+             rubric_version=excluded.rubric_version,
+             subscores_json=excluded.subscores_json,
+             details_json=excluded.details_json,
+             scored_at=excluded.scored_at""",
+        (video_id, score, summary, reasons, comments_seen, rubric_version, subscores_json, details_json, now_iso()),
     )
 
 
@@ -522,3 +543,67 @@ def save_finish_check(con, video_id: str, verdict: str, note: str | None = None,
 # library through the 10 h route gets its full comments.
 NEEDS_COMMENTS_SQL = (f"{IN_LIBRARY_SQL} AND (v.comments_fetched_at IS NULL OR (v.comments_status = 'sample' "
                       f"AND v.video_id NOT IN (SELECT video_id FROM finish_checks WHERE verdict = 'done')))")
+
+
+# ---------------------------------------------------------------- scoring promotion & re-review gates
+NEW_CLIP_MIN_AGE_DAYS = 7
+NEW_CLIP_MIN_COMMENTS = 30
+NEW_CLIP_EARLY_COMMENTS = 50
+NEW_CLIP_FALLBACK_AGE_DAYS = 21
+NEW_CLIP_FALLBACK_COMMENTS = 15
+RESCORE_MIN_DELTA_COMMENTS = 30
+RESCORE_MIN_GROWTH_RATIO = 1.5
+RISING_MAX_AGE_DAYS = 30
+RISING_MIN_VIEWS = 3_000
+
+
+def is_ready_to_score(age_days: float, comment_count: int) -> bool:
+    """Whether a clip has enough mature comments for fair AI scoring."""
+    c = comment_count or 0
+    if c >= NEW_CLIP_EARLY_COMMENTS:
+        return True
+    if age_days >= NEW_CLIP_MIN_AGE_DAYS and c >= NEW_CLIP_MIN_COMMENTS:
+        return True
+    if age_days >= NEW_CLIP_FALLBACK_AGE_DAYS and c >= NEW_CLIP_FALLBACK_COMMENTS:
+        return True
+    return False
+
+
+def rescore_candidates(con) -> list[str]:
+    """Scored eligible units whose current YouTube comment count grew enough to warrant a re-review."""
+    rows = con.execute(f"""
+        SELECT v.video_id, COALESCE(s.comments_seen, 0) AS seen,
+               COALESCE((SELECT SUM(COALESCE(pv.comment_count, 0))
+                         FROM set_parts p JOIN videos pv USING (video_id)
+                         WHERE p.set_id = v.video_id AND pv.gone_at IS NULL),
+                        COALESCE(v.comment_count, 0)) AS cur_comments
+        FROM videos v
+        JOIN scores s USING (video_id)
+        WHERE {ELIGIBLE_SQL} AND COALESCE(v.comments_status, 'ok') = 'ok'
+    """).fetchall()
+    return [
+        r["video_id"] for r in rows
+        if r["cur_comments"] >= r["seen"] + RESCORE_MIN_DELTA_COMMENTS
+        and r["cur_comments"] >= r["seen"] * RESCORE_MIN_GROWTH_RATIO
+    ]
+
+
+def rising_clips(con, limit: int = 40) -> list[sqlite3.Row]:
+    """Recent unscored 10h+ clips with promising views/likes for the 'ใหม่น่าจับตา' tab."""
+    return con.execute(f"""
+        SELECT v.video_id, v.channel_id, v.title, v.published_at, v.duration_seconds,
+               v.view_count, v.like_count, v.comment_count, v.thumbnail_url,
+               c.title AS channel, c.url AS channel_url
+        FROM videos v
+        JOIN channels c USING (channel_id)
+        LEFT JOIN scores s USING (video_id)
+        WHERE v.duplicate_of IS NULL AND v.gone_at IS NULL
+          AND s.video_id IS NULL
+          AND v.duration_seconds >= {MIN_DURATION_SECONDS}
+          AND v.video_id NOT IN (SELECT video_id FROM set_parts)
+          AND (julianday('now') - julianday(v.published_at)) <= {RISING_MAX_AGE_DAYS}
+          AND COALESCE(v.view_count, 0) >= {RISING_MIN_VIEWS}
+        ORDER BY (1.0 * COALESCE(v.view_count, 0) / MAX(0.5, julianday('now') - julianday(v.published_at)))
+               * (100.0 * COALESCE(v.like_count, 0) / MAX(1, COALESCE(v.view_count, 1))) DESC
+        LIMIT ?
+    """, (int(limit),)).fetchall()

@@ -56,6 +56,16 @@ def load_videos() -> list[dict]:
     return load_data()[0]
 
 
+def _json_or_none(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    try:
+        val = json.loads(raw)
+        return val if isinstance(val, dict) else None
+    except Exception:
+        return None
+
+
 def load_data() -> tuple[list[dict], dict]:
     """(clips, sets). Clips = every clip shown: eligible single clips and all parts of eligible sets.
     A set is one card on the site; its lead clip (set_id) carries the set's score, the other parts
@@ -65,6 +75,7 @@ def load_data() -> tuple[list[dict], dict]:
         SELECT v.video_id, v.channel_id, v.title, v.published_at, v.duration_seconds, v.view_count, v.like_count,
                v.comment_count, v.thumbnail_url, c.title AS channel, c.url AS channel_url,
                s.score, s.tie_rank, s.summary, s.reasons, s.series, s.series_order,
+               s.subscores_json, s.details_json, s.rubric_version,
                COALESCE(s.finished, CASE WHEN f.verdict = 'done' THEN 1 END) AS finished,
                COALESCE(s.finished_note, f.note) AS finished_note,
                p.set_id, p.part_order, p.label, p.counted, p.overlap_note, p.added_at
@@ -88,6 +99,8 @@ def load_data() -> tuple[list[dict], dict]:
         if score is not None:
             ranks[foreign] = ranks.get(foreign, 0) + 1
         tag, rest = split_summary(r["summary"]) if unit else ("", "")
+        sub = _json_or_none(r["subscores_json"]) if unit else None
+        det = _json_or_none(r["details_json"]) if unit else None
         fin = r["finished"]
         fin_note = r["finished_note"]
         if unit and sid and fin is None and sid in done_sets:
@@ -101,6 +114,7 @@ def load_data() -> tuple[list[dict], dict]:
             "views": r["view_count"], "likes": r["like_count"], "comments": r["comment_count"],
             "thumb": r["thumbnail_url"], "ch": r["channel"], "chUrl": r["channel_url"],
             "score": score, "rank": ranks[foreign] if score is not None else None,
+            "sub": sub, "det": det, "rubric": r["rubric_version"] if unit else None,
             "summary": md_to_html(rest) if unit else "", "reasons": html.escape(r["reasons"] or "") if unit else "",
             "series": r["series"] if unit else None, "order": r["series_order"] if unit else None,
             "finished": bool(fin) if unit and fin is not None else None,
@@ -126,6 +140,23 @@ def load_data() -> tuple[list[dict], dict]:
     return videos, sets
 
 
+def load_rising(con) -> list[dict]:
+    langs = db.channel_languages(con)
+    out = []
+    for r in db.rising_clips(con):
+        lang = langs.get(r["channel_id"], "th")
+        foreign = lang != "th"
+        out.append({
+            "id": r["video_id"], "title": r["title"], "pub": r["published_at"],
+            "dur": r["duration_seconds"], "durText": yt_api.fmt_duration(r["duration_seconds"] or 0),
+            "views": r["view_count"], "likes": r["like_count"], "comments": r["comment_count"],
+            "thumb": r["thumbnail_url"], "ch": r["channel"], "chUrl": r["channel_url"],
+            "lang": lang, "foreign": foreign, "langLabel": db.LANGUAGE_LABELS.get(lang, lang),
+            "rising": True,
+        })
+    return out
+
+
 def main() -> None:
     videos, sets = load_data()
     ids = [v["id"] for v in videos]
@@ -134,15 +165,16 @@ def main() -> None:
         raise SystemExit(f"พบคลิปซ้ำบนเว็บ ห้าม publish: {dup}")
     con = db.connect()
     baseline = {r["video_id"]: r["status"] for r in con.execute("SELECT video_id, status FROM user_status")}
+    rising = load_rising(con)
     con.close()
     data = {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="minutes"), "videos": videos,
-            "sets": sets, "baseline": baseline, "minViews": db.MIN_VIEWS}
+            "sets": sets, "rising": rising, "baseline": baseline, "minViews": db.MIN_VIEWS}
     page = TEMPLATE.read_text(encoding="utf-8").replace(
         "/*__DATA__*/null", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(page, encoding="utf-8")
     (OUT.parent / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"สร้าง {OUT} ({len(videos)} คลิป, ชุดตอน {len(sets)} ชุด, {OUT.stat().st_size // 1024} KB)")
+    print(f"สร้าง {OUT} ({len(videos)} คลิป, ชุดตอน {len(sets)} ชุด, ใหม่น่าจับตา {len(rising)}, {OUT.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

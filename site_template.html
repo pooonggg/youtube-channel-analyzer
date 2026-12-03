@@ -47,9 +47,10 @@ svg { display: block; }
 .icon-btn .dot { position: absolute; }
 
 /* ---------- tabs ---------- */
-.tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 18px; }
+.tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 18px; max-width: 100%; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.tabs::-webkit-scrollbar { display: none; }
 .tabs[hidden] { display: none; }
-.tabs button { border: 0; background: transparent; color: var(--muted); padding: 7px 16px; border-radius: 999px; font-size: 14px; font-weight: 500; transition: background .2s, color .2s; }
+.tabs button { border: 0; background: transparent; color: var(--muted); padding: 7px 16px; border-radius: 999px; font-size: 14px; font-weight: 500; transition: background .2s, color .2s; flex: none; }
 .tabs button span { font-family: var(--mono); font-size: 12px; margin-left: 6px; opacity: .7; }
 .tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); }
 .tabs button[aria-selected="true"] span { opacity: .6; }
@@ -119,6 +120,11 @@ select.field option { background: var(--surface-2); }
 .score::before { content: ""; width: 7px; height: 7px; border-radius: 99px; background: currentColor; color: var(--faint); }
 .score.s-hi::before { background: var(--hi); } .score.s-mid::before { background: var(--mid); } .score.s-lo::before { background: var(--lo); }
 .score.pending { font: 500 12.5px/1 var(--sans); color: var(--muted); }
+.score.rising { font: 600 12px/1 var(--sans); color: var(--accent); }
+.score.rising::before { background: var(--accent); }
+.subchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.subchip { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+.subchip.warn { color: #f1a89a; border-color: rgba(216,106,85,.45); background: rgba(216,106,85,.12); font-family: var(--sans); }
 .rank { font-family: var(--mono); font-size: 12px; }
 .pill { margin-left: auto; font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
 .c-title { font-size: 15.5px; font-weight: 600; line-height: 1.42; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -179,6 +185,20 @@ dialog[open] .panel { animation: pop .28s var(--ease); }
 .why ul { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; }
 .why li { padding: 10px 14px; background: var(--surface-2); border-radius: var(--r); }
 .why p { margin: 12px 0 0; }
+.d-subs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 0; }
+.d-sub { padding: 10px 12px; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); }
+.d-sub dt { font-size: 11.5px; color: var(--faint); }
+.d-sub dd { margin: 2px 0 0; font: 600 15px var(--mono); color: var(--text); }
+.d-sub.warn dd { color: var(--lo); font-family: var(--sans); font-size: 13.5px; }
+.d-sub.ok dd { color: var(--hi); font-family: var(--sans); font-size: 13.5px; }
+.det-blocks { display: grid; gap: 10px; margin: 16px 0 0; }
+.det-box { padding: 12px 14px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface-2); }
+.det-box.pros { background: rgba(140,192,143,.07); border-color: rgba(140,192,143,.25); }
+.det-box.cons { background: rgba(220,170,74,.07); border-color: rgba(220,170,74,.25); }
+.det-box.tech { background: rgba(216,106,85,.09); border-color: rgba(216,106,85,.35); }
+.det-box h4 { margin: 0 0 8px; font: 600 13.5px var(--sans); color: var(--text); }
+.det-box ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.65; color: #ddd7cd; }
+.det-verdict { padding: 11px 14px; border-radius: var(--r); border-left: 3px solid var(--accent); background: rgba(224,112,58,.08); font-size: 14px; line-height: 1.6; color: var(--text); }
 .reasons { margin: 14px 0 0; color: var(--faint); font-size: 13px; }
 .d-sec { margin: 24px 0 8px; font: 600 15px var(--serif); }
 .eps { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
@@ -269,7 +289,10 @@ footer b { color: var(--muted); font-weight: 500; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stats div:nth-child(3) { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
   .stats div:nth-child(4) { border-top: 1px solid var(--line); }
-  .d-body { padding: 0 18px 20px; }
+  .d-subs { grid-template-columns: 1fr; }
+  .d-body { padding: 0 16px 20px; }
+  #detail { margin: auto 0 0; width: 100vw; }
+  #detail .panel { width: 100vw; max-height: 92vh; border-radius: 18px 18px 0 0; }
   dialog.sheet { margin: auto 0 0; width: 100vw; }
   .sheet .panel { width: 100vw; border-radius: 18px 18px 0 0; max-height: 82vh; }
   footer { grid-template-columns: 1fr; }
@@ -318,8 +341,8 @@ footer b { color: var(--muted); font-weight: 500; }
     <div>
       <b>เกณฑ์คัดคลิป</b> ยาวกว่า 10 ชั่วโมง · ยอดวิว <span id="minViews"></span>+ (คลิปอายุไม่ถึง 2 เดือนใช้เกณฑ์ตามอายุคลิป) · ไม่นับคลิปที่ลงซ้ำ · ยกเว้นเรื่องที่ผู้ชมยืนยันว่าจบจริง ยาว 4 ชม. ขึ้นไปก็เข้าคลังได้ (ป้าย "จบในคลิป")<br>
       <b>ชุดตอน</b> เรื่องที่ช่องเดียวกันแบ่งลงหลายคลิป นับเวลารวมกัน (คลิปที่เนื้อหาทับกับคลิปอื่นไม่นับซ้ำ) ใช้ยอดวิวของคลิปที่วิวสูงสุดในชุด<br>
-      <b>คะแนน</b> Claude อ่านคอมเมนต์ผู้ชมแล้วสรุปว่าสนุกและดูได้ราบรื่นแค่ไหน · เรื่องเดียวกันหลายฉบับรวมเป็นการ์ดเดียว · ป้าย “จบแล้ว” มาจากคอมเมนต์ ไม่มีผลกับคะแนน<br>
-      <b>สถานะ</b> ดูแล้ว / สนใจ / ไม่สนใจ บันทึกในเบราว์เซอร์นี้ และซิงก์ข้ามเครื่องเมื่อเปิดซิงก์
+      <b>คะแนน</b> Gemini วิเคราะห์คอมเมนต์ผู้ชมแล้วสรุปแยกมิติความสนุก จังหวะ และปัญหาตัวคลิป · เรื่องเดียวกันหลายฉบับรวมเป็นการ์ดเดียว · ป้าย “จบแล้ว” มาจากคอมเมนต์ ไม่มีผลกับคะแนน<br>
+      <b>สถานะ & ตัวกรอง</b> ดูแล้ว / สนใจ / ไม่สนใจ รวมถึงตัวกรองและการเรียง ซิงก์ข้ามทุกเครื่องเมื่อเปิดซิงก์
     </div>
     <div>ข้อมูลจาก YouTube Data API · <span id="gen"></span></div>
   </footer>
@@ -330,7 +353,7 @@ footer b { color: var(--muted); font-weight: 500; }
 <dialog id="filters" class="sheet" aria-labelledby="fTitle">
   <div class="panel">
     <h2 id="fTitle">ตัวกรอง</h2>
-    <p class="sub">ตัวกรองถูกจำไว้ในเบราว์เซอร์นี้</p>
+    <p class="sub">ตัวกรองถูกจำไว้และซิงก์ข้ามเครื่องเมื่อเปิดซิงก์</p>
     <h3>สถานะ</h3><div class="opts" id="statusOpts"></div>
     <h3>เรื่องจบแล้ว / ความยาว <span style="color:var(--faint)">— จบแล้วดูจากคอมเมนต์ผู้ชม ไม่มีผลกับคะแนน</span></h3><div class="opts" id="finOpts"></div>
     <h3>ช่อง <span id="chHint" style="color:var(--faint)">— ไม่เลือก = ทุกช่อง</span></h3><div class="opts" id="channelOpts"></div>
@@ -340,8 +363,8 @@ footer b { color: var(--muted); font-weight: 500; }
 
 <dialog id="settings" class="sheet" aria-labelledby="sTitle">
   <div class="panel">
-    <h2 id="sTitle">ซิงก์สถานะข้ามเครื่อง</h2>
-    <p class="sub">สถานะ ดูแล้ว / สนใจ / ไม่สนใจ ตามไปทุกเครื่องที่เปิดซิงก์</p>
+    <h2 id="sTitle">ซิงก์ข้ามเครื่อง</h2>
+    <p class="sub">สถานะ ดูแล้ว / สนใจ / ไม่สนใจ รวมถึงตัวกรอง การเรียง และแท็บ ตามไปทุกเครื่อง (PC / Tablet / มือถือ)</p>
     <div class="set-row"><div><b id="syncState"></b><span>ตั้งรหัสซิงก์ครั้งเดียวต่อเครื่อง หรือเปิดลิงก์ส่วนตัวจากเครื่องที่ตั้งไว้แล้ว</span></div><button type="button" class="btn-ghost" id="setToken">ตั้งรหัส</button></div>
     <div class="set-row"><div><b>ลิงก์ส่วนตัวสำหรับเครื่องอื่น</b><span>เปิดลิงก์นี้บนเครื่องอื่นครั้งเดียว สถานะจะตามไปเอง (อย่าแชร์ให้คนอื่น)</span></div><button type="button" class="btn-ghost" id="copyLink">คัดลอก</button></div>
     <div class="sheet-foot"><span></span><button type="button" class="btn-ghost" id="sDone">ปิด</button></div>
@@ -363,7 +386,7 @@ const ICON = {
   list: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
 };
 const SORTS = {
-  rank: ["อันดับของ Claude", v => v.rank ?? 1e9, 1],
+  rank: ["อันดับคะแนน AI", v => v.rank ?? 1e9, 1],
   pub: ["ใหม่ล่าสุด", v => v.pubTs, -1],
   views: ["ยอดวิวมากสุด", v => v.views ?? -1, -1],
   vpd: ["กำลังมาแรง (วิวต่อวัน)", v => v.vpd, -1],
@@ -407,7 +430,9 @@ document.getElementById("copyLink").onclick = async () => {
 // ---- ซิงก์สถานะข้ามเครื่องอัตโนมัติ: เก็บในระบบหลังบ้านของเจ้าของเว็บเอง (Cloudflare Worker + KV ฟรี)
 // อ่านได้ทุกเครื่องโดยไม่ต้องตั้งค่า · เขียนต้องมี "รหัสซิงก์" ซึ่งใส่ครั้งเดียวต่อเครื่องด้วยการเปิดลิงก์ส่วนตัว (#k=รหัส)
 const SYNC = { url: "https://yt-library-status.ytlib-765e3f.workers.dev/status" };
-const TS_KEY = "yt-library-status-ts-v1", SYNC_KEY = "yt-library-sync-key";
+const TS_KEY = "yt-library-status-ts-v1", PREFS_TS_KEY = "yt-library-prefs-ts-v1", SYNC_KEY = "yt-library-sync-key";
+const FILTER_KEY = "yt-library-filters-v1";
+const DEFAULT_FILTERS = { tab: "th", s1: "rank", s2: "", statuses: ["none", "interested", "watched"], channels: [], fin: "all" };
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -422,6 +447,7 @@ if (hashParams.get("k")) {            // เปิดลิงก์ส่วน
   setTimeout(() => syncMsg("เปิดซิงก์อัตโนมัติบนเครื่องนี้แล้ว"), 0);
 }
 let tsMap = (() => { try { return JSON.parse(ls.get(TS_KEY)) || {}; } catch { return {}; } })();
+let prefsTs = Number(ls.get(PREFS_TS_KEY)) || 0;
 let pushTimer = null, syncing = false;
 function saveTs() { ls.set(TS_KEY, JSON.stringify(tsMap)); }
 function touch(id) { tsMap[id] = Date.now(); saveTs(); schedulePush(); }
@@ -431,10 +457,53 @@ function renderSyncBtn() {
     ? '<span class="state-dot on"></span>ซิงก์อัตโนมัติเปิดอยู่' : '<span class="state-dot"></span>เครื่องนี้ยังไม่เปิดซิงก์';
   document.getElementById("setToken").textContent = syncOn() ? "เปลี่ยน / ปิด" : "ตั้งรหัส";
 }
+function loadFilters() {
+  const f = { ...DEFAULT_FILTERS };
+  try { Object.assign(f, JSON.parse(ls.get(FILTER_KEY)) || {}); } catch {}
+  const allCh = new Set([...DATA.videos.map(v => v.ch), ...(DATA.rising || []).map(v => v.ch)]);
+  return {
+    q: "",
+    tab: ["th", "rising", "other"].includes(f.tab) ? f.tab : "th",
+    s1: f.s1 in SORTS ? f.s1 : DEFAULT_FILTERS.s1,
+    s2: "",
+    statuses: new Set((Array.isArray(f.statuses) ? f.statuses : DEFAULT_FILTERS.statuses).filter(k => k in STATUS_FILTER)),
+    channels: new Set((Array.isArray(f.channels) ? f.channels : []).filter(c => allCh.has(c))),
+    fin: ["done", "long"].includes(f.fin) ? f.fin : "all",
+  };
+}
+const state = loadFilters();
+function currentPrefsObj() {
+  return { tab: state.tab, s1: state.s1, s2: "", statuses: [...state.statuses], channels: [...state.channels], fin: state.fin };
+}
+function saveFilters(touchPrefs = false) {
+  ls.set(FILTER_KEY, JSON.stringify(currentPrefsObj()));
+  if (touchPrefs) {
+    prefsTs = Date.now();
+    ls.set(PREFS_TS_KEY, String(prefsTs));
+    schedulePush();
+  }
+}
+function applyRemotePrefs(remotePrefs) {
+  if (!remotePrefs || typeof remotePrefs.t !== "number" || remotePrefs.t <= prefsTs || !remotePrefs.data) return false;
+  const d = remotePrefs.data;
+  const allCh = new Set([...DATA.videos.map(v => v.ch), ...(DATA.rising || []).map(v => v.ch)]);
+  state.tab = ["th", "rising", "other"].includes(d.tab) ? d.tab : "th";
+  state.s1 = d.s1 in SORTS ? d.s1 : DEFAULT_FILTERS.s1;
+  state.statuses = new Set((Array.isArray(d.statuses) ? d.statuses : DEFAULT_FILTERS.statuses).filter(k => k in STATUS_FILTER));
+  state.channels = new Set((Array.isArray(d.channels) ? d.channels : []).filter(c => allCh.has(c)));
+  state.fin = ["done", "long"].includes(d.fin) ? d.fin : "all";
+  prefsTs = remotePrefs.t;
+  ls.set(PREFS_TS_KEY, String(prefsTs));
+  ls.set(FILTER_KEY, JSON.stringify(currentPrefsObj()));
+  const s1El = document.getElementById("s1");
+  if (s1El) s1El.value = state.s1;
+  return true;
+}
 async function fetchRemote() {
   const r = await fetch(SYNC.url + "?_=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("อ่านไม่ได้ (" + r.status + ")");
-  return (await r.json()).items || {};
+  const j = await r.json();
+  return { items: j.items || {}, prefs: j.prefs || null };
 }
 // รวมต่อคลิป: เวลาที่กดล่าสุดชนะ · เวลาเท่ากัน (เช่น ค่าตั้งต้นที่ไม่มีเวลา) ให้ยึดค่าในเครื่องที่มีสถานะอยู่
 function mergeRemote(items) {
@@ -454,9 +523,12 @@ function mergeRemote(items) {
 }
 async function pull() {
   try {
-    const { changed, differs } = mergeRemote(await fetchRemote());
+    const remote = await fetchRemote();
+    let { changed, differs } = mergeRemote(remote.items);
+    if (applyRemotePrefs(remote.prefs)) changed = true;
+    else if (prefsTs > ((remote.prefs && remote.prefs.t) || 0)) differs = true;
     store.set(statusMap); saveTs();
-    if (changed) render();
+    if (changed) { renderTabs(); render(); if (document.getElementById("filters").open) renderFilterOpts(); }
     if (differs) schedulePush();
   } catch (e) { if (syncOn()) syncMsg("ซิงก์ไม่ได้ ใช้ค่าในเครื่องนี้ไปก่อน (" + e.message + ")"); }
 }
@@ -472,13 +544,18 @@ async function push() {
     for (const id of new Set([...Object.keys(statusMap), ...Object.keys(tsMap)])) {
       if (statusMap[id] || tsMap[id]) out[id] = { s: statusMap[id] ?? null, t: tsMap[id] || 1 };
     }
+    const payload = { items: out };
+    if (prefsTs > 0) payload.prefs = { data: currentPrefsObj(), t: prefsTs };
     const r = await fetch(SYNC.url, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + ls.get(SYNC_KEY) },
-      body: JSON.stringify({ items: out }) });
+      body: JSON.stringify(payload) });
     if (r.status === 401) throw new Error("รหัสซิงก์ไม่ถูกต้อง เปิดลิงก์ส่วนตัวใหม่อีกครั้ง");
     if (!r.ok) throw new Error("เขียนไม่ได้ (" + r.status + ")");
     for (const id of Object.keys(out)) if (!tsMap[id]) tsMap[id] = 1;
-    const { changed } = mergeRemote((await r.json()).items || {});   // เซิร์ฟเวอร์รวมให้แล้ว: รับของเครื่องอื่นที่ใหม่กว่ากลับมา
-    store.set(statusMap); saveTs(); if (changed) render();
+    const res = await r.json();
+    let { changed } = mergeRemote(res.items || {});   // เซิร์ฟเวอร์รวมให้แล้ว: รับของเครื่องอื่นที่ใหม่กว่ากลับมา
+    if (applyRemotePrefs(res.prefs)) changed = true;
+    store.set(statusMap); saveTs();
+    if (changed) { renderTabs(); render(); }
   } catch (e) { syncMsg("ซิงก์ไม่สำเร็จ: " + e.message); }
   syncing = false;
 }
@@ -492,29 +569,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 renderSyncBtn();
 setTimeout(pull, 0);
 
-// ตัวกรอง/การเรียงที่ผู้ชมเลือกไว้ จำไว้ในเบราว์เซอร์นี้ (ไม่รวมช่องค้นหา) — รีเฟรชแล้วได้ค่าเดิม
-const FILTER_KEY = "yt-library-filters-v1";
-const DEFAULT_FILTERS = { s1: "rank", s2: "", statuses: ["none", "interested", "watched"], channels: [], fin: "all" };
-function loadFilters() {
-  const f = { ...DEFAULT_FILTERS };
-  try { Object.assign(f, JSON.parse(ls.get(FILTER_KEY)) || {}); } catch {}
-  const allCh = new Set(DATA.videos.map(v => v.ch));
-  return {
-    q: "",
-    s1: f.s1 in SORTS ? f.s1 : DEFAULT_FILTERS.s1,
-    s2: "",   // เรียงชั้นที่สองถูกถอดออกจากหน้าเว็บแล้ว (2026-11-02) — เสมอกันใช้อันดับของ Claude
-    statuses: new Set((Array.isArray(f.statuses) ? f.statuses : DEFAULT_FILTERS.statuses).filter(k => k in STATUS_FILTER)),
-    channels: new Set((Array.isArray(f.channels) ? f.channels : []).filter(c => allCh.has(c))),  // ช่องที่ไม่มีแล้วตัดทิ้ง
-    fin: ["done", "long"].includes(f.fin) ? f.fin : "all",
-  };
-}
-function saveFilters() {
-  ls.set(FILTER_KEY, JSON.stringify({ s1: state.s1, s2: state.s2, statuses: [...state.statuses], channels: [...state.channels], fin: state.fin }));
-}
-const state = loadFilters();
-// แท็บภาษา: เปิดหน้าเว็บมาเจอคลิปพากย์ไทยเสมอ (ไม่จำค่า) · คลิปเสียงภาษาอื่นต้องกดแท็บก่อนจึงจะแสดง
-state.tab = "th";
-const inTab = v => v.foreign === (state.tab === "other");
+const inTab = v => state.tab === "other" ? v.foreign : !v.foreign;
 const isDefaultStatuses = () => state.statuses.size === DEFAULT_FILTERS.statuses.length && DEFAULT_FILTERS.statuses.every(k => state.statuses.has(k));
 
 const now = Date.now();
@@ -522,7 +577,7 @@ const SETS = DATA.sets || {};
 for (const v of DATA.videos) {
   v.pubTs = Date.parse(v.pub);
   v.vpd = (v.views ?? 0) / Math.max(1, (now - v.pubTs) / 864e5);
-  v.praise = ((v.summary || "").match(/<li>👍\s*(.*?)<\/li>/) || [])[1] || "";
+  v.praise = (v.det && v.det.pros && v.det.pros[0]) ? v.det.pros[0] : (((v.summary || "").match(/<li>👍\s*(.*?)<\/li>/) || [])[1] || "");
 }
 const byId = Object.fromEntries(DATA.videos.map(v => [v.id, v]));
 // หนึ่ง "เรื่อง" บนหน้าเว็บ = คลิปเดี่ยว หรือ "ชุดตอน" (ช่องเดียวกันลงเรื่องเดียวเป็นหลายคลิป) ที่ใช้คลิปนำของชุดเป็นตัวแทน
@@ -535,7 +590,13 @@ const UNITS = DATA.videos.filter(v => !v.set || v.set === v.id).map(v => {
     vpd: S.views / Math.max(1, (now - first) / 864e5),
     search: (S.title + " " + parts.map(p => p.title).join(" ")).toLowerCase() };
 });
-const unitById = Object.fromEntries(UNITS.map(u => [u.id, u]));
+const RISING_UNITS = (DATA.rising || []).map(v => {
+  const pubTs = Date.parse(v.pub);
+  const vpd = (v.views ?? 0) / Math.max(0.5, (now - pubTs) / 864e5);
+  const likePct = v.views ? (100 * (v.likes ?? 0) / v.views) : 0;
+  return { ...v, pubTs, vpd, likePct, momentum: vpd * Math.max(0.2, likePct), search: v.title.toLowerCase() };
+});
+const unitById = Object.fromEntries([...RISING_UNITS, ...UNITS].map(u => [u.id, u]));
 const groups = {};
 for (const u of UNITS) if (u.series) (groups[u.series] ??= []).push(u);
 for (const k in groups) groups[k].sort((a, b) => a.order - b.order);
@@ -600,9 +661,17 @@ function actButtons(u) {
 }
 
 // ---------- cards ----------
+function subChipsHtml(u) {
+  if (u.rising) {
+    return `<div class="subchips"><span class="subchip">${shortNum(Math.round(u.vpd))} วิว/วัน</span><span class="subchip">ไลก์ ${u.likePct.toFixed(1)}%</span><span class="subchip">${u.comments || 0} เมนต์</span></div>`;
+  }
+  if (!u.sub) return "";
+  const d = u.sub.defect;
+  return `<div class="subchips"><span class="subchip">เรื่อง ${u.sub.story}</span><span class="subchip">จังหวะ ${u.sub.pacing}</span>${d && d !== "none" ? `<span class="subchip warn">${d === "severe" ? "⚠️ ปัญหาคลิป" : "⚠️ สะดุดนิด"}</span>` : ""}</div>`;
+}
 function card(u, i, featured) {
   const st = statusOf(u);
-  const vers = versionsOf(u);
+  const vers = u.rising ? null : versionsOf(u);
   const nCh = vers ? new Set(vers.map(x => x.ch)).size : 0;
   const w = u.isSet ? watchedCount(u) : 0, nC = u.isSet ? countedParts(u).length : 0;
   const stLabel = u.isSet && w && w < nC ? `ดูแล้ว ${w}/${nC}` : STATUS[st];
@@ -611,6 +680,7 @@ function card(u, i, featured) {
   el.tabIndex = 0; el.dataset.id = u.id; el.style.setProperty("--i", Math.min(i, 24));
   el.setAttribute("aria-label", u.title);
   const firstLink = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0]).id : u.id;
+  const tagLine = u.tag || (u.det && u.det.headline ? esc(u.det.headline) : "");
   el.innerHTML = `
     <a class="poster" href="${ytUrl(firstLink)}" target="_blank" rel="noopener" aria-label="เปิดบน YouTube: ${esc(u.title)}">
       <img src="${esc(u.thumb)}" alt="" loading="${i < 8 ? "eager" : "lazy"}" decoding="async">
@@ -623,13 +693,14 @@ function card(u, i, featured) {
     </a>
     <div class="c-body">
       <div class="c-row">
-        ${u.score != null ? `<span class="score ${scoreClass(u.score)}">${Math.round(u.score)}</span>` : `<span class="score pending">รอคะแนน</span>`}
+        ${u.rising ? `<span class="score rising">ใหม่มาแรง</span>` : (u.score != null ? `<span class="score ${scoreClass(u.score)}">${Math.round(u.score)}</span>` : `<span class="score pending">รอคะแนน</span>`)}
         ${!featured && u.rank ? `<span class="rank">${rankText(u)}</span>` : ""}
         ${vers ? `<span class="pill">${nCh > 1 ? `พากย์ ${nCh} ช่อง` : `${vers.length} ฉบับ`}</span>` : ""}
       </div>
+      ${subChipsHtml(u)}
       <h3 class="c-title">${esc(u.title)}</h3>
-      ${u.tag ? `<p class="c-tag">${u.tag}</p>` : ""}
-      ${featured && u.praise ? `<p class="praise">${u.praise}</p>` : ""}
+      ${tagLine ? `<p class="c-tag">${tagLine}</p>` : ""}
+      ${featured && u.praise ? `<p class="praise">${esc(u.praise)}</p>` : ""}
       <p class="c-meta"><span class="ch">${esc(u.ch)}</span> · ${u.isSet ? "วิวรวม " : ""}${shortNum(u.views)} วิว · ${u.isSet ? "คลิปล่าสุด " : ""}${timeAgo(u.pubTs)}</p>
     </div>
     <div class="acts">${actButtons(u)}</div>`;
@@ -637,27 +708,31 @@ function card(u, i, featured) {
 }
 
 function sorted(list) {
+  if (state.tab === "rising" && state.s1 === "rank") {
+    return [...list].sort((a, b) => b.momentum - a.momentum);
+  }
   const [, f, dir] = SORTS[state.s1];
   return [...list].sort((a, b) => ((f(a) - f(b)) * dir) || ((a.rank ?? 1e9) - (b.rank ?? 1e9)));
 }
 const clipCount = list => list.reduce((n, u) => n + (u.isSet ? u.parts.length : 1), 0);
 
 let firstRender = true;
-function render() {
-  saveFilters();
+function render(touchPrefs = false) {
+  saveFilters(touchPrefs);
   const q = state.q.trim().toLowerCase();
-  const tabUnits = UNITS.filter(inTab);
+  const isRising = state.tab === "rising";
+  const tabUnits = isRising ? RISING_UNITS : UNITS.filter(inTab);
   // ช่องที่เลือกไว้ในอีกแท็บไม่มีผลกับแท็บนี้ (ไม่อย่างนั้นสลับแท็บแล้วจะว่างเปล่า)
   const chSel = new Set(tabUnits.map(u => u.ch).filter(c => state.channels.has(c)));
   const list = sorted(tabUnits.filter(u =>
     state.statuses.has(statusOf(u) ?? "none") &&
     (!chSel.size || chSel.has(u.ch)) &&
-    (state.fin !== "done" || u.finished) &&
-    (state.fin !== "long" || !isShortFinished(u)) &&
+    (isRising || state.fin !== "done" || u.finished) &&
+    (isRising || state.fin !== "long" || !isShortFinished(u)) &&
     (!q || u.search.includes(q) || (u.tag || "").toLowerCase().includes(q))));
   // one card per story: the best-placed version in the current order; all versions are listed in the detail dialog
   const seen = new Set();
-  let cards = list.filter(u => {
+  let cards = isRising ? list : list.filter(u => {
     if (!versionsOf(u)) return true;
     if (seen.has(u.series)) return false;
     seen.add(u.series); return true;
@@ -667,7 +742,7 @@ function render() {
   document.getElementById("resetFilters").hidden = !filtersOn && state.s1 === DEFAULT_FILTERS.s1 && !q;
 
   // "ควรดูก่อน": 3 อันดับแรกที่ยังไม่ได้ดู — เฉพาะตอนเรียงตามอันดับ ไม่ค้นหา ไม่กรองช่อง และยังแสดงคลิปที่ยังไม่เลือกสถานะ
-  const showFeat = state.s1 === "rank" && !q && !chSel.size && state.statuses.has("none");
+  const showFeat = !isRising && state.s1 === "rank" && !q && !chSel.size && state.statuses.has("none");
   const feat = showFeat ? cards.filter(u => u.score != null && !["watched", "not_interested"].includes(statusOf(u))).slice(0, 3) : [];
   const featIds = new Set(feat.map(u => u.id));
   const fs = document.getElementById("featured"); fs.replaceChildren();
@@ -675,9 +750,9 @@ function render() {
   fs.hidden = document.getElementById("featHead").hidden = !feat.length;
   cards = cards.filter(u => !featIds.has(u.id));
 
-  document.getElementById("gridTitle").textContent = feat.length ? "เรื่องอื่นๆ" : q ? `ผลการค้นหา “${state.q.trim()}”` : "ทุกเรื่อง";
+  document.getElementById("gridTitle").textContent = isRising ? "คลิปใหม่มาแรง (รอคอมเมนต์นิ่ง)" : (feat.length ? "เรื่องอื่นๆ" : q ? `ผลการค้นหา “${state.q.trim()}”` : "ทุกเรื่อง");
   document.getElementById("count").textContent =
-    `${cards.length + feat.length} เรื่อง (${clipCount(list)} คลิป) จากทั้งหมด ${tabUnits.length} รายการ${state.tab === "other" ? "ในแท็บภาษาอื่น" : ""}`;
+    `${cards.length + feat.length} เรื่อง (${clipCount(list)} คลิป) จากทั้งหมด ${tabUnits.length} รายการ${state.tab === "other" ? "ในแท็บภาษาอื่น" : state.tab === "rising" ? "ในแท็บใหม่น่าจับตา" : ""}`;
   const grid = document.getElementById("grid");
   grid.classList.toggle("intro", firstRender); firstRender = false;
   grid.replaceChildren();
@@ -716,24 +791,60 @@ function partsList(u) {
         <button type="button" class="tick" data-part="${p.id}" aria-pressed="${done}" title="${done ? "ยกเลิกดูแล้ว" : "ดูคลิปนี้แล้ว"}" aria-label="ดูคลิปที่ ${p.part} แล้ว">${ICON.watched}</button>
       </div>`; }).join("")}</div>`;
 }
+function detailAnalysisHtml(u) {
+  const blocks = [];
+  if (u.sub) {
+    const d = u.sub.defect || "none";
+    const dLabel = d === "severe" ? `มีปัญหาหนัก (-${u.sub.penalty})` : d === "minor" ? `สะดุดเล็กน้อย (-${u.sub.penalty})` : "ราบรื่น ปกติ";
+    blocks.push(`<dl class="d-subs">
+      <div class="d-sub"><dt>ความสนุกเนื้อเรื่อง</dt><dd>${u.sub.story}/100</dd></div>
+      <div class="d-sub"><dt>จังหวะเล่าเรื่อง</dt><dd>${u.sub.pacing}/100</dd></div>
+      <div class="d-sub ${d === "none" ? "ok" : "warn"}"><dt>คุณภาพตัวคลิป</dt><dd>${dLabel}</dd></div>
+    </dl>`);
+  }
+  if (u.det) {
+    const items = [];
+    if (u.det.pros && u.det.pros.length) {
+      items.push(`<div class="det-box pros"><h4>👍 จุดเด่น</h4><ul>${u.det.pros.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`);
+    }
+    if (u.det.cons && u.det.cons.length) {
+      items.push(`<div class="det-box cons"><h4>👎 จุดที่คนบ่น</h4><ul>${u.det.cons.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`);
+    }
+    if (u.det.tech_issues && u.det.tech_issues.length) {
+      items.push(`<div class="det-box tech"><h4>⚠️ ปัญหาตัวคลิป</h4><ul>${u.det.tech_issues.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`);
+    }
+    if (u.det.verdict) {
+      items.push(`<div class="det-verdict">🎯 ${esc(u.det.verdict)}</div>`);
+    }
+    if (items.length) blocks.push(`<div class="det-blocks">${items.join("")}</div>`);
+  } else {
+    if (u.summary) blocks.push(`<div class="why">${u.summary}</div>`);
+    if (u.reasons) blocks.push(`<p class="reasons">${u.reasons}</p>`);
+  }
+  if (u.rising) {
+    blocks.push(`<div class="det-verdict">🔥 คลิปใหม่กำลังโต (${shortNum(Math.round(u.vpd))} วิว/วัน) — ระบบจะดึงเข้าประเมินคะแนนด้วย Gemini อัตโนมัติเมื่อคอมเมนต์นิ่ง</div>`);
+  }
+  return blocks.join("");
+}
 function openDetail(id) {
   const u = unitById[id]; if (!u) return;
   detailId = id;
-  const vers = versionsOf(u);
+  const vers = u.rising ? null : versionsOf(u);
   const likePct = u.views ? (100 * (u.likes ?? 0) / u.views).toFixed(2) : null;
   const w = u.isSet ? watchedCount(u) : 0;
   const next = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0]) : u;
+  const tagLine = u.tag || (u.det && u.det.headline ? esc(u.det.headline) : "");
   const p = document.getElementById("detailPanel");
   p.innerHTML = `
     <div class="d-hero"><img src="${esc(u.thumb)}" alt=""><button type="button" class="icon-btn d-close" data-close aria-label="ปิด">${ICON.close}</button></div>
     <div class="d-body">
       ${u.score != null ? `<div class="d-score ${scoreClass(u.score)}"><span class="num">${Math.round(u.score)}</span><span class="of">/100</span>${u.rank ? `<span class="rank">อันดับ ${rankText(u)}${u.foreign ? " ในแท็บภาษาอื่น" : ""}</span>` : ""}</div>`
-        : `<div class="d-score"><span class="of">ยังไม่มีคะแนน</span></div>`}
+        : `<div class="d-score"><span class="of">${u.rising ? "คลิปใหม่มาแรง (รอคอมเมนต์)" : "ยังไม่มีคะแนน"}</span></div>`}
       ${u.isSet ? `<p class="d-kind">${ICON.list}ชุดตอน · ช่องเดียวกันลงเรื่องนี้เป็น ${u.parts.length} คลิป</p>` : ""}
       <h2 class="d-title">${esc(u.title)}</h2>
       <p class="d-meta"><a href="${esc(u.chUrl)}" target="_blank" rel="noopener">${esc(u.ch)}</a> · ${u.isSet ? `คลิปแรก ${timeAgo(u.firstTs)} · คลิปล่าสุด ${timeAgo(u.pubTs)}` : `ลงเมื่อ ${timeAgo(u.pubTs)}`}${u.foreign ? ` · ${esc(u.langLabel)}` : ""}</p>
       ${u.finished ? `<p class="d-fin">${ICON.watched}<span><b>จบแล้ว</b>${u.finNote ? ` — ${u.finNote}` : ""}${isShortFinished(u) ? `<br>ยาวไม่ถึง 10 ชม. แต่อยู่ในคลังเพราะเรื่องจบในคลิปนี้` : ""}</span></p>` : ""}
-      ${u.tag ? `<p class="d-tag">${u.tag}</p>` : ""}
+      ${tagLine ? `<p class="d-tag">${tagLine}</p>` : ""}
       <dl class="stats">
         <div><dt>${u.isSet ? "ความยาวรวม (ไม่นับซ้ำ)" : "ความยาว"}</dt><dd>${u.durText}</dd></div>
         <div><dt>${u.isSet ? "ยอดวิวรวม" : "ยอดวิว"}</dt><dd>${shortNum(u.views)}</dd></div>
@@ -742,8 +853,7 @@ function openDetail(id) {
       </dl>
       ${u.isSet && u.S.note ? `<p class="d-note">${esc(u.S.note)}</p>` : ""}
       ${u.isSet ? partsList(u) : ""}
-      ${u.summary ? `<div class="why">${u.summary}</div>` : ""}
-      ${u.reasons ? `<p class="reasons">${u.reasons}</p>` : ""}
+      ${detailAnalysisHtml(u)}
       ${vers ? `<h3 class="d-sec">เรื่องนี้มี ${vers.length} ฉบับ <small>ภาคต่อ / ช่องอื่นพากย์</small></h3><div class="eps">${vers.map(e => `
         <button type="button" class="ep" data-ep="${e.id}" aria-current="${e.id === u.id}">
           <span class="o">${e.order}</span>
@@ -774,25 +884,25 @@ function opt(label, count, on, onClick) {
   b.onclick = onClick; return b;
 }
 function renderFilterOpts() {
-  const tabUnits = UNITS.filter(inTab);
+  const tabUnits = state.tab === "rising" ? RISING_UNITS : UNITS.filter(inTab);
   const so = document.getElementById("statusOpts"); so.replaceChildren();
   for (const [k, label] of Object.entries(STATUS_FILTER)) {
     const n = tabUnits.filter(u => (statusOf(u) ?? "none") === k).length;
     so.append(opt(label, n, state.statuses.has(k), () => {
-      state.statuses.has(k) ? state.statuses.delete(k) : state.statuses.add(k); renderFilterOpts(); render();
+      state.statuses.has(k) ? state.statuses.delete(k) : state.statuses.add(k); renderFilterOpts(); render(true);
     }));
   }
   const fo = document.getElementById("finOpts"); fo.replaceChildren();
   for (const [k, label, n] of [["all", "ทุกเรื่อง", tabUnits.length], ["done", "จบแล้วเท่านั้น", tabUnits.filter(u => u.finished).length],
                                ["long", "เฉพาะ 10 ชม.+", tabUnits.filter(u => !isShortFinished(u)).length]]) {
-    fo.append(opt(label, n, state.fin === k, () => { state.fin = k; renderFilterOpts(); render(); }));
+    fo.append(opt(label, n, state.fin === k, () => { state.fin = k; renderFilterOpts(); render(true); }));
   }
   const co = document.getElementById("channelOpts"); co.replaceChildren();
   const counts = {};
   for (const u of tabUnits) counts[u.ch] = (counts[u.ch] || 0) + 1;
   for (const c of Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))) {
     co.append(opt(c, counts[c], state.channels.has(c), () => {
-      state.channels.has(c) ? state.channels.delete(c) : state.channels.add(c); renderFilterOpts(); render();
+      state.channels.has(c) ? state.channels.delete(c) : state.channels.add(c); renderFilterOpts(); render(true);
     }));
   }
 }
@@ -803,28 +913,41 @@ function resetAll() {
 const dlg = id => document.getElementById(id);
 dlg("openFilters").onclick = () => { renderFilterOpts(); dlg("filters").showModal(); };
 dlg("fDone").onclick = () => dlg("filters").close();
-dlg("fReset").onclick = () => { resetAll(); renderFilterOpts(); render(); };
+dlg("fReset").onclick = () => { resetAll(); renderFilterOpts(); render(true); };
 dlg("openSettings").onclick = () => { renderSyncBtn(); dlg("settings").showModal(); };
 dlg("sDone").onclick = () => dlg("settings").close();
 for (const id of ["filters", "settings"]) dlg(id).addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
-dlg("resetFilters").onclick = () => { resetAll(); render(); };
+dlg("resetFilters").onclick = () => { resetAll(); render(true); };
 
 function renderTabs() {
   const tabs = dlg("langTabs");
   const nOther = UNITS.filter(u => u.foreign).length;
-  tabs.hidden = !nOther; if (!nOther) return;
-  tabs.replaceChildren();
-  for (const [k, label, n] of [["th", "พากย์ไทย", UNITS.length - nOther], ["other", "ภาษาอื่น", nOther]]) {
-    const b = document.createElement("button");
-    b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", state.tab === k);
-    b.innerHTML = `${label}<span>${n}</span>`;
-    b.onclick = () => { state.tab = k; firstRender = true; renderTabs(); render(); };
-    tabs.append(b);
+  const nRising = RISING_UNITS.length;
+  const defs = [["th", "พากย์ไทย", UNITS.length - nOther]];
+  if (nRising) defs.push(["rising", "🔥 ใหม่น่าจับตา", nRising]);
+  if (nOther) defs.push(["other", "ภาษาอื่น", nOther]);
+  tabs.hidden = defs.length <= 1;
+  if (!tabs.hidden) {
+    tabs.replaceChildren();
+    for (const [k, label, n] of defs) {
+      const b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", state.tab === k);
+      b.innerHTML = `${label}<span>${n}</span>`;
+      b.onclick = () => { state.tab = k; firstRender = true; renderTabs(); render(true); };
+      tabs.append(b);
+    }
   }
   const note = dlg("tabNote");
-  note.hidden = state.tab !== "other";
-  const labels = [...new Set(DATA.videos.filter(v => v.foreign).map(v => v.langLabel))].join(", ");
-  note.textContent = `คลิปที่ไม่ได้พากย์ไทย (${labels}) · คะแนนมาจากคอมเมนต์ของผู้ชมต่างชาติ · อันดับนับแยกจากแท็บพากย์ไทย`;
+  if (state.tab === "other") {
+    note.hidden = false;
+    const labels = [...new Set(DATA.videos.filter(v => v.foreign).map(v => v.langLabel))].join(", ");
+    note.textContent = `คลิปที่ไม่ได้พากย์ไทย (${labels}) · คะแนนมาจากคอมเมนต์ของผู้ชมต่างชาติ · อันดับนับแยกจากแท็บพากย์ไทย`;
+  } else if (state.tab === "rising") {
+    note.hidden = false;
+    note.textContent = "คลิปยาว 10 ชม.+ อายุไม่เกิน 30 วัน ที่กำลังมาแรงและรอคอมเมนต์นิ่งก่อนส่ง Gemini ให้คะแนน · เรียงตามอัตราโตของยอดวิว × % ไลก์";
+  } else {
+    note.hidden = true;
+  }
 }
 
 (function init() {
@@ -837,11 +960,11 @@ function renderTabs() {
   const s1 = dlg("s1");
   for (const [k, [l]] of Object.entries(SORTS)) s1.add(new Option(l, k));
   s1.value = state.s1;
-  s1.onchange = () => { state.s1 = s1.value; render(); };
-  dlg("q").oninput = e => { state.q = e.target.value; render(); };
+  s1.onchange = () => { state.s1 = s1.value; render(true); };
+  dlg("q").oninput = e => { state.q = e.target.value; render(false); };
   const tw = dlg("toolbarWrap");
   new IntersectionObserver(([e]) => tw.classList.toggle("stuck", e.intersectionRatio < 1), { threshold: [1], rootMargin: "-1px 0px 0px 0px" }).observe(tw);
-  renderTabs(); render();
+  renderTabs(); render(false);
 })();
 </script>
 </body>

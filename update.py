@@ -675,6 +675,22 @@ def step_comments(con, yt, run: Run) -> None:
         ensure_budget(con, 2 * math.ceil((r["comment_count"] or 0) / 100) + 2, f"คอมเมนต์ของ {r['title'][:40]}")
         ingest._fetch_comments_into(con, yt, [r["video_id"]],
                                     lambda m: run.log(f"[7] {i}/{len(rows)} " + m.strip().split(": ", 1)[-1]))
+    # Re-fetch comments for previously scored clips whose comment count grew past the re-review bar
+    rescore_ids = db.rescore_candidates(con)
+    if rescore_ids:
+        part_ids = [r[0] for r in con.execute(
+            f"""SELECT v.video_id FROM videos v WHERE v.gone_at IS NULL AND (
+                  v.video_id IN ({','.join('?' * len(rescore_ids))})
+                  OR v.video_id IN (SELECT video_id FROM set_parts WHERE set_id IN ({','.join('?' * len(rescore_ids))}))
+                )""", rescore_ids + rescore_ids)]
+        if part_ids:
+            run.log(f"[7b] ดึงคอมเมนต์ใหม่สำหรับคลิปที่เติบโตเกินเกณฑ์รีวิวซ้ำ {len(rescore_ids)} เรื่อง ({len(part_ids)} คลิป)")
+            for i, vid in enumerate(part_ids, 1):
+                row = con.execute("SELECT title, comment_count FROM videos WHERE video_id = ?", (vid,)).fetchone()
+                ensure_budget(con, 2 * math.ceil(((row["comment_count"] if row else 0) or 0) / 100) + 2,
+                              f"รีเฟรชคอมเมนต์ {vid}")
+                ingest._fetch_comments_into(con, yt, [vid],
+                                            lambda m: run.log(f"[7b] {i}/{len(part_ids)} " + m.strip().split(": ", 1)[-1]))
     skipped = con.execute(f"""SELECT v.video_id, v.title, v.comments_status FROM videos v
                               LEFT JOIN scores s USING (video_id)
                               WHERE {db.ELIGIBLE_SQL} AND s.video_id IS NULL
@@ -779,9 +795,32 @@ def step_pack(con, run: Run, alikes: list[str]) -> None:
     run.log(f"[8] ไฟล์ให้คะแนน: {run.pack.relative_to(ROOT).as_posix()} ({run.pack.stat().st_size // 1024} KB, {len(ids)} คลิป)")
 
 
+def step_ai_score(con, run: Run) -> int:
+    import gemini_scorer
+    ready_new = gemini_scorer.ready_unscored_ids(con)
+    rescore_ids = db.rescore_candidates(con)
+    targets = list(dict.fromkeys(ready_new + rescore_ids))
+    if not targets:
+        run.log("[9] ไม่มีคลิปที่พร้อมให้คะแนน/รีวิวซ้ำด้วย Gemini")
+        return 0
+    try:
+        results = gemini_scorer.score_units(con, targets, log=run.log)
+    except Exception as e:
+        run.warn(f"ให้คะแนนอัตโนมัติไม่สำเร็จ ({e}) — คลิปยังรอใน pack")
+        return 0
+    lines = []
+    for r in results:
+        old = f"{r['old_score']:.0f} → " if r["old_score"] is not None else ""
+        sub = r["subscores"]
+        lines.append(f"- `{r['video_id']}` **{old}{r['new_score']}** "
+                     f"(เรื่อง {sub['story']} / จังหวะ {sub['pacing']} / {sub['defect']}) | {r['title'][:60]}")
+    run.section(f"ให้คะแนนอัตโนมัติ (Gemini {gemini_scorer.RUBRIC_VERSION}) {len(results)} เรื่อง", lines)
+    return len(results)
+
+
 # ---------------------------------------------------------------- main
 
-def full_run(con, run: Run, publish: bool, new_channel_max: int) -> None:
+def full_run(con, run: Run, publish: bool, new_channel_max: int, use_ai: bool = True) -> None:
     key = ingest.load_api_key()
     if not key:
         run.error("ไม่พบ YOUTUBE_API_KEY ใน .streamlit/secrets.toml")
@@ -820,6 +859,10 @@ def full_run(con, run: Run, publish: bool, new_channel_max: int) -> None:
         except (QuotaLow, HttpError) as e:
             run.warn(str(e) if isinstance(e, QuotaLow) else yt_api.error_message_th(e))
         step_finish(con, yt, run)
+    if use_ai:
+        scored_n = step_ai_score(con, run)
+        if scored_n > 0 and publish and status_ok:
+            step_publish(run, f"Auto-score {scored_n} clips (Gemini v2.5)")
     step_pack(con, run, alikes)
 
 
@@ -827,6 +870,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--publish-only", action="store_true")
     p.add_argument("--no-publish", action="store_true")
+    p.add_argument("--no-ai", action="store_true", help="Skip automatic Gemini scoring")
     p.add_argument("-m", "--message", default="Update scores")
     p.add_argument("--new-channel-max", type=int, default=NEW_CHANNEL_MAX_VIDEOS)
     args = p.parse_args()
@@ -846,7 +890,7 @@ def main() -> int:
                                       WHERE {db.ELIGIBLE_SQL} AND s.video_id IS NULL""").fetchone()[0]
             run.section("คลิปรอคะแนน", [f"- เหลือ {waiting} คลิป"] if waiting else [])
         else:
-            full_run(con, run, not args.no_publish, args.new_channel_max)
+            full_run(con, run, not args.no_publish, args.new_channel_max, use_ai=not args.no_ai)
     except Exception as e:  # anything unexpected still ends in a report Claude can read
         import traceback
         run.error(f"ข้อผิดพลาดที่ไม่คาดคิด: {e!r}\n```\n{traceback.format_exc()[-2000:]}\n```")
