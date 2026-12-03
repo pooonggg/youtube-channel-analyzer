@@ -771,7 +771,7 @@ def import_channel_verdicts(con, m: dict) -> dict[str, int]:
     return n
 
 
-SYNC_URL = "https://yt-library-status.ytlib-765e3f.workers.dev/status"
+SYNC_URL = "https://yt-library-status.ytlib-20155.workers.dev/status"
 
 
 def fetch_remote_status() -> dict:
