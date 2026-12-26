@@ -1,4 +1,6 @@
 """Sets (ชุดตอน): one channel's story in several clips, counted together toward the 10 h rule."""
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 import db
@@ -217,10 +219,11 @@ def test_smart_refresh_skips_short_standalone_and_recent_gone_clips(tmp_path, mo
     ])
     db.set_status(con, "MARKED", "interested")
     db.save_finish_check(con, "DONE", "done", "จบแล้ว")
-    con.execute("UPDATE videos SET gone_at = '2026-11-28T00:00:00+00:00', stats_updated_at = ? WHERE video_id = 'GONE_NEW'",
-                (db.now_iso(),))
-    con.execute("UPDATE videos SET gone_at = '2026-10-01T00:00:00+00:00', stats_updated_at = '2026-10-01T00:00:00+00:00' "
-                "WHERE video_id = 'GONE_OLD'")
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat(timespec="seconds")
+    con.execute("UPDATE videos SET gone_at = ?, stats_updated_at = ? WHERE video_id = 'GONE_NEW'",
+                (db.now_iso(), db.now_iso()))
+    con.execute("UPDATE videos SET gone_at = ?, stats_updated_at = ? WHERE video_id = 'GONE_OLD'",
+                (old_ts, old_ts))
     con.commit()
     seen = []
     monkeypatch.setattr(yt_api, "fetch_videos", lambda yt, ids: seen.extend(ids) or [])

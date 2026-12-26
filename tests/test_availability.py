@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import build_site
 import db
 import ingest
@@ -23,8 +25,9 @@ def test_refresh_marks_missing_and_region_blocked_and_clears_when_live(tmp_path,
         "channel_id": "C", "title": "ch", "handle": None, "url": "u",
         "thumbnail_url": None, "uploads_playlist": "UU", "last_fetched_at": None,
     })
+    recent_pub = (datetime.now(timezone.utc) - timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
     base = {
-        "channel_id": "C", "published_at": "2026-11-25T00:00:00Z", "duration_seconds": 40000,
+        "channel_id": "C", "published_at": recent_pub, "duration_seconds": 40000,
         "view_count": 100_000, "like_count": 1000, "comment_count": 50,
     }
     db.upsert_videos(con, [
