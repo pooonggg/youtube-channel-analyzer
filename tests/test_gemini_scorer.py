@@ -55,29 +55,30 @@ def test_bayesian_shrinkage_and_expanded_defect_rx():
     base = {"story_score": 84, "pacing_score": 78, "defect_level": "none"}  # raw = 82
     s15, sub15 = gemini_scorer.compute_final_score(base, viewer_comments=15)
     s33, sub33 = gemini_scorer.compute_final_score({"story_score": 88, "pacing_score": 85, "defect_level": "none"}, viewer_comments=33)
-    s60, sub60 = gemini_scorer.compute_final_score(base, viewer_comments=60)
-    assert s15 == 67 and sub15["raw"] == 82 and sub15["viewer_n"] == 15
-    assert s33 == 76 and sub33["raw"] == 87
-    assert s60 == 82 and sub60["damped"] == 82
+    s40, sub40 = gemini_scorer.compute_final_score(base, viewer_comments=40)
+    assert s15 == 71 and sub15["raw"] == 82 and sub15["viewer_n"] == 15
+    assert s33 == 83 and sub33["raw"] == 87
+    assert s40 == 82 and sub40["damped"] == 82
 
-    # Low raw score (<= prior 62) must NEVER be pulled upward by shrinkage
+    # Low raw score (<= prior 65) must NEVER be pulled upward by shrinkage
     low = {"story_score": 56, "pacing_score": 52, "defect_level": "none"}  # raw = 55
     s_low, _ = gemini_scorer.compute_final_score(low, viewer_comments=10)
     assert s_low == 55
 
     # Expanded REAL_DEFECT_RX promotes editing-cut / out-of-sync audio from cons -> tech_issues
+    # while leaving plot repetition ("เนื้อเรื่องวนซ้ำ") in cons (not tech defect)
     raw = {
         "video_id": "J", "story_score": 80, "pacing_score": 74, "defect_level": "none",
         "headline": "ok", "pros": ["ดี"],
-        "cons": ["มีการตัดต่อบางฉากที่ทำให้รายละเอียดหายไป", "ช่วงท้ายเสียงไม่ตรง"],
+        "cons": ["มีการตัดต่อบางฉากที่ทำให้รายละเอียดหายไป", "ช่วงท้ายเสียงไม่ตรง", "เนื้อเรื่องวนซ้ำเดิม"],
         "tech_issues": [], "verdict": "พอใช้",
     }
     clean = gemini_scorer.sanitize_output(raw)
-    assert clean["cons"] == []
+    assert clean["cons"] == ["เนื้อเรื่องวนซ้ำเดิม"]
     assert len(clean["tech_issues"]) == 2
     assert clean["defect_level"] == "minor"
     sc, sub = gemini_scorer.compute_final_score(clean, viewer_comments=100)
-    assert sc == 73 and sub["penalty"] == 5
+    assert sc == 74 and sub["penalty"] == 4
 
     # QR Code overlays and AI style-switching must be stripped, not penalized
     qr_raw = {
@@ -153,7 +154,7 @@ def test_sanitize_output_and_defect_penalty():
     clean2 = gemini_scorer.sanitize_output(raw2)
     assert "ตัดฉากสำคัญทิ้งจนงง" in clean2["tech_issues"] and clean2["cons"] == []
     score2, sub2 = gemini_scorer.compute_final_score(clean2)
-    assert score2 == 45 and sub2["penalty"] == 25
+    assert score2 == 69 and sub2["penalty"] == 18
 
 
 def test_maturity_rescore_and_upsert_preserves_metadata(tmp_path, monkeypatch):
