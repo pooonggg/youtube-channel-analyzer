@@ -77,7 +77,17 @@ def test_bayesian_shrinkage_and_expanded_defect_rx():
     assert len(clean["tech_issues"]) == 2
     assert clean["defect_level"] == "minor"
     sc, sub = gemini_scorer.compute_final_score(clean, viewer_comments=100)
-    assert sc == 70 and sub["penalty"] == 8
+    assert sc == 73 and sub["penalty"] == 5
+
+    # QR Code overlays and AI style-switching must be stripped, not penalized
+    qr_raw = {
+        "video_id": "Q", "story_score": 86, "pacing_score": 80, "defect_level": "minor",
+        "headline": "ดีมาก", "pros": ["สนุก"], "cons": [],
+        "tech_issues": ["มี QR Code ขึ้นบังหน้าจอ", "งานภาพมีการสลับสไตล์ไปมา"],
+        "verdict": "ดี",
+    }
+    qr_clean = gemini_scorer.sanitize_output(qr_raw)
+    assert qr_clean["tech_issues"] == [] and qr_clean["defect_level"] == "none"
 
 
 def test_fetch_comments_keeps_existing_on_processing_failure_and_clears_on_disabled(tmp_path, monkeypatch):

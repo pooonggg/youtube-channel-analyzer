@@ -59,6 +59,7 @@ FORBIDDEN_PATTERNS = [
     ("ไม่ตรงปก/ตรงปก", re.compile(r"ไม่ตรงปก|ตรงปก|ตรงกับเนื้อ|ชื่อเรื่อง.*ไม่ตรง|ปกหลอก")),
     ("โฆษณา", re.compile(r"โฆษณา")),
     ("เสียงAI/ภาพAI", re.compile(r"เสียงพากย์\s*AI|ระบบเสียง\s*AI|เสียง\s*AI|ภาพ\s*AI|AI\s*Gen|หน้าตัวละคร.*เปลี่ยน|โมเดลตัวละคร.*เปลี่ยน|แข็งค้าง|สไลด์โชว์", re.I)),
+    ("QR Code/สไตล์ภาพ", re.compile(r"QR\s*Code|คิวอาร์โค้ด|สลับสไตล์|สไตล์ภาพ", re.I)),
     ("หาภาคต่อ/ค้างคา", re.compile(r"หาภาคต่อ|หาตอนต่อ|หาตอนต่อไป|ค้างคาอยากดู|ลิงก์ภาคใหม่|จบแบบค้างคา|ยังไม่จบเรื่องในคลิป")),
 ]
 REAL_DEFECT_RX = re.compile(
@@ -434,7 +435,7 @@ def compute_final_score(obj: dict, viewer_comments: int | None = None) -> tuple[
     defect = str(obj.get("defect_level") or "none").lower().strip()
     if defect not in ("none", "minor", "severe"):
         defect = "none"
-    penalty = {"none": 0, "minor": 8, "severe": 25}[defect]
+    penalty = {"none": 0, "minor": 5, "severe": 25}[defect]
     raw = round(0.70 * story + 0.30 * pacing)
     if viewer_comments is not None and raw > SHRINK_PRIOR:
         w = min(1.0, max(0, int(viewer_comments)) / float(SHRINK_FULL_N))
