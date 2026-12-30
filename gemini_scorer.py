@@ -33,19 +33,26 @@ VACHANA_ENV = Path(r"d:\Desktop_backup_from_C_2026-06-03\Thai_TTS\VachanaTTS2\.e
 CA_BUNDLE = Path(r"C:\dev-build\yt-analyzer\ca-bundle.pem")
 REPORT_PATH = ROOT / "data" / "scores" / "rescore_v25_report.json"
 
-MODEL_NAME = "gemini-3.5-flash-lite"
-RUBRIC_VERSION = "v2.5"
-TARGET_BATCH_CHARS = 30_000
+MODEL_NAME = "gemini-3-flash-preview"
+THINKING_LEVEL = "MEDIUM"
+RUBRIC_VERSION = "v3.0"
+TARGET_BATCH_CHARS = 15_000
+MAX_BATCH_ITEMS = 4
+SHRINK_PRIOR = 62
+SHRINK_FULL_N = 60
 
 _MENTION = re.compile(r"@[\w.\-\u0e00-\u0e7f]+")
 _NOISE = re.compile(r"^[\d\s:.,!?~\-+*/#()\[\]5]+$")
+_THAI_TONES = re.compile(r"[\u0e48-\u0e4b\s@._\-]+")
 
 SIGNALS = {
-    "praise": re.compile(r"(?<!ไม่)(สนุก|ชอบ|มันส์|เยี่ยม|สุดยอด|เพลิน|ปัง|เริ่ด|ดีมาก|คุ้ม|ดูวน|ดูจบ|ฮา|ขำ)|good|great|love|好看|不錯|不错", re.I),
+    "praise": re.compile(r"(?<!ไม่)(?<!เหมือนจะ)(สนุก|ชอบ|มันส์|เยี่ยม|สุดยอด|เพลิน|ปัง|เริ่ด|ดีมาก|คุ้ม|ดูวน|ดูจบ|ฮา|ขำ)|good|great|love|好看|不錯|不错", re.I),
     "sequel": re.compile(r"ภาค ?ต่อ|ภาค ?\d|ขอต่อ|ต่อด่วน|ซีซั่?น|season|ss ?\d|รอ(ภาค|ตอน)|ต่อเลย|ต่อๆ", re.I),
-    "audio_defect": re.compile(r"เสียง ?(หาย|เงียบ|เบา|ไม่ได้ยิน|ไม่ตรง)|ไม่มีเสียง|ไม่พากย์|พากย์หาย|ไม่มีซับ|ซับหาย|คำขาด"),
-    "skip_defect": re.compile(r"ตัดฉาก|ตัดข้าม|ตอนหาย|ขาดหาย|เนื้อเรื่องหาย|หายไป ?\d|ข้ามตอน|skip scene|เล่นวน|ซ้ำวน", re.I),
-    "filler": re.compile(r"น้ำ ?(เยอะ|มาก|ท่วม|ลาย)|ยืด|ลากยาว|เดินเรื่องช้า|เอาแต่พูด|พูดเยอะ|คุยเยอะ|(?<!ไม่)น่าเบื่อ|废话|囉嗦|拖", re.I),
+    "dislike": re.compile(r"ไม่สนุก|ไม่ชอบ|ห่วย|ขยะ|เสียเวลา|ไม่ไหว|ไม่สมเหตุสมผล|มั่ว|งง|เลิกดู|เลอะเทอะ|無聊|不好看|棄|水文字", re.I),
+    "mediocre": re.compile(r"กลางๆ|กลาง ?ๆ|เฉยๆ|เฉย ?ๆ|เรื่อยๆ|เรื่อย ?ๆ|ธรรมดา|พอได้|ไม่สุด|งั้นๆ|งั้น ?ๆ|ไม่ดีไม่แย่|一般|平淡", re.I),
+    "audio_defect": re.compile(r"เสียง ?(หาย|เงียบ|เบา|ไม่ได้ยิน|ไม่ตรง|ซ้อน)|ไม่มีเสียง|ไม่พากย์|พากย์หาย|ไม่มีซับ|ซับหาย|คำขาด"),
+    "skip_defect": re.compile(r"ตัดฉาก|ตัดข้าม|ตัดต่อ.{0,12}หาย|รายละเอียดหาย|ตอนหาย|ขาดหาย|เนื้อเรื่องหาย|หายไป ?\d|ข้ามตอน|skip scene|เล่นวน|ซ้ำวน", re.I),
+    "filler": re.compile(r"น้ำ ?(เยอะ|มาก|ท่วม|ลาย)|ยืด|ลากยาว|เดินเรื่องช้า|เอาแต่พูด|พูดเยอะ|คุยเยอะ|(?<!ไม่)น่าเบื่อ|废话|囉嗦|拖|水文字", re.I),
 }
 
 FORBIDDEN_PATTERNS = [
@@ -54,12 +61,14 @@ FORBIDDEN_PATTERNS = [
     ("เสียงAI/ภาพAI", re.compile(r"เสียงพากย์\s*AI|ระบบเสียง\s*AI|เสียง\s*AI|ภาพ\s*AI|AI\s*Gen|หน้าตัวละคร.*เปลี่ยน|โมเดลตัวละคร.*เปลี่ยน|แข็งค้าง|สไลด์โชว์", re.I)),
     ("หาภาคต่อ/ค้างคา", re.compile(r"หาภาคต่อ|หาตอนต่อ|หาตอนต่อไป|ค้างคาอยากดู|ลิงก์ภาคใหม่|จบแบบค้างคา|ยังไม่จบเรื่องในคลิป")),
 ]
-REAL_DEFECT_RX = re.compile(r"ตัดฉาก|ตัดข้าม|ข้ามตอน|ตอนหาย|เสียงหาย|เงียบ|คำแปลขาด|ไม่พากย์|ซับหาย|วนซ้ำ|เล่นซ้ำ")
+REAL_DEFECT_RX = re.compile(
+    r"ตัดฉาก|ตัดข้าม|ตัดต่อ.*หาย|รายละเอียดหาย|ข้ามตอน|ตอนหาย|เสียงหาย|เสียงไม่ตรง|เสียงซ้อน|เงียบ|คำแปลขาด|ไม่พากย์|ซับหาย|วนซ้ำ|เล่นซ้ำ"
+)
 
 SYSTEM_PROMPT = """คุณคือผู้เชี่ยวชาญคัดกรองและให้คะแนนคลิปเล่าเรื่องมังงะ/นิยายจีนแบบยาว (10+ ชั่วโมง) บน YouTube สำหรับผู้ชมไทย
 
 คำถามหลักที่ต้องตอบต่อคลิป: **"คลิปนี้ดูสนุกไหม และดูได้ราบรื่นไหม"**
-ให้อ่านทั้งสถิติ (`signals`) และคอมเมนต์ทั้งหมดที่ให้ไป แล้วประเมินทุกคลิปอย่างยุติธรรมเป็นอิสระตาม Rubric v2.5:
+ให้อ่านทั้งสถิติ (`signals` ซึ่งมีครบทั้ง `praise`, `sequel`, `dislike`, `mediocre`, `filler`, `audio_defect`, `skip_defect`) และคอมเมนต์ทั้งหมดที่ให้ไป แล้วประเมินทุกคลิปอย่าง **เป็นกลาง ตรงไปตรงมา ไม่เฟ้อ** ตาม Rubric v3.0:
 
 ### กฎเหล็กเรื่องสิ่งที่ห้ามนำมาคิดคะแนนและห้ามเขียนถึง
 คลังคลิปนี้ส่วนใหญ่สร้างจากภาพและเสียง AI อยู่แล้ว เรื่องต่อไปนี้ **ห้ามนำมาหักคะแนน และห้ามเขียนถึงใน `cons` หรือ `tech_issues` เลยแม้แต่คำเดียว**:
@@ -70,42 +79,69 @@ SYSTEM_PROMPT = """คุณคือผู้เชี่ยวชาญคั�
 5. คลิปยังไม่จบ / ค้างคา / หาภาคต่อหรือลิงก์ต่อไม่เจอ
 6. ฉากผู้ใหญ่ / ฮาเร็ม / มีคู่หลายคน / ความชอบส่วนตัวเฉพาะกลุ่ม
 
-คลิปภาษาอื่น (`lang=other` เช่น จีน) ผู้ชมกดไลก์น้อย (~0.6–1.2% คือปกติ) และคอมเมนต์สั้น ห้ามกดคะแนนเพราะ % ไลก์ต่ำกว่าช่องไทย
+คลิปภาษาอื่น (`lang=other` เช่น จีน) ผู้ชมกดไลก์น้อย (~0.6–1.2% คือปกติ) และคอมเมนต์สั้น ห้ามกดคะแนนเพราะ % ไลก์ต่ำกว่าช่องไทย แต่ยังคงต้องตัดสินความสนุกและข้อติจากเนื้อหาคอมเมนต์จริงอย่างเข้มงวดเท่ากัน
+
+### กฎกันคะแนนเฟ้อ (Anti-Inflation Rules — ต้องทำตามเคร่งครัด!)
+- คอมเมนต์สั้นเชิงมารยาท เช่น `"สนุกดี"`, `"ต่อๆ"`, `"ต่อครับ"`, `"ขอบคุณแอด"` ที่ไลก์ `0–1` ถือเป็น **เสียงกลาง/มารยาท (neutral/polite) ไม่ใช่คำชมระดับ 85+** ห้ามนำมาอ้างว่า "ชมล้นหลาม"
+- ข้อความที่มีป้าย `[ช่อง ...]` คือคอมเมนต์ของเจ้าของช่อง (ขอโดเนต/แจกลิงก์/แจ้งอัปเดต) ใช้ดูบริบทเท่านั้น **ห้ามนำมานับเป็นเสียงชมผู้ชม**
+- หากมีคอมเมนต์ไลก์สูง (≥ 5 ไลก์ หรือหลายข้อความตรงกัน) บอกว่าเรื่อง **"ธรรมดา / กลางๆ / เรื่อยๆ / ไม่ดีไม่แย่ / มุกฝืด / เลอะเทอะ / น้ำเยอะ"** -> **ห้ามให้ `story_score >= 80` และห้ามให้ `pacing_score >= 75`**
+- ให้คะแนนละเอียดตามหลักฐานจริง (ใช้เลขได้ทุกค่า เช่น 63, 67, 71, 74, 77, 83, 89) ห้ามยึดติดคู่เลขกลมซ้ำๆ
 
 ### เกณฑ์ให้คะแนน 2 มิติ (เต็ม 100 ทั้งคู่) + ระดับปัญหาตัวคลิป
 
 1. **`story_score` (0–100) — ความสนุกของเนื้อเรื่องและเสียงตอบรับ:**
-   - `88–98`: พีคมาก ชมล้นหลาม (เช่น คนชมเยอะมาก ดูรวดเดียวจบ ฮา/อินจัด หรือขอภาคต่อจำนวนมาก และคนชมมากกว่าคนติชัดเจน)
-   - `75–87`: **สนุก ดูเพลิน คนชม/รอติดตามชัดเจนเป็นส่วนใหญ่** *(มีคนบ่นติบ้างเป็นเรื่องปกติของคลิปยาว)*
-   - `60–74`: พอใช้ได้–สนุกเฉพาะกลุ่ม เสียงชมกับเสียงบ่นพอ ๆ กัน
-   - `40–59`: ค่อนข้างน่าเบื่อ คนบ่นมากกว่าชม (เช่น คอมเมนต์ไลก์สูงบ่นว่าน่าเบื่อ/ไม่สนุก)
+   - `85–95`: **พีคมาก ชมล้นหลามจริง** (มีคอมเมนต์ชมแรง/ดูวน/อวยจริงจังหลายข้อความพร้อมไลก์สูง และแทบไม่มีเสียงค้านหรือบ่นน่าเบื่อเลย)
+   - `72–84`: **สนุกชัดเจน** เสียงชมมีน้ำหนักมากกว่าข้อติอย่างชัดเจน
+   - `58–71`: **กลางๆ / ธรรมดา / เรื่อยๆ ไม่ดีไม่แย่ / เสียงแตกพอๆ กัน** (รวมถึงเรื่องที่คนบอกว่า "ดูเพลินเรื่อยๆ แต่ธรรมดา/ไม่สุด")
+   - `40–57`: ค่อนข้างน่าเบื่อ คนบ่นมากกว่าชมชัดเจน (เช่น คอมเมนต์ไลก์สูงบ่นไม่สนุก/เลอะเทอะ/บทมั่ว)
    - `0–39`: คนส่วนใหญ่บอกไม่สนุกเลย / เลิกดู
-   *(ถ้าเรื่องเดินช้าแต่สมเหตุสมผลและคนดูชมว่าสนุก ให้คะแนน `story_score` สูงตามความสนุกจริง)*
 
 2. **`pacing_score` (0–100) — จังหวะการเล่าและน้ำลาย:**
-   - `82–95`: ไหลลื่น หรือช้าอย่างมีเหตุผล ไม่น่ารำคาญ *(ห้ามหักเพราะเรื่องค้างคา/ยังไม่จบ)*
-   - `68–81`: มีคนบ่นเรื่องยืด/น้ำบ้างบางช่วง แต่โดยรวมยังตามดูต่อได้เพลิน
-   - `45–67`: น้ำลายเยอะ/ยืดเยื้อชัดเจน มีหลายคอมเมนต์หรือคอมเมนต์ไลก์สูงบ่นตรงกัน
+   - `80–92`: กระชับ ไหลลื่น แทบไม่มีคนบ่นยืดหรือน้ำลาย *(ห้ามหักเพราะเรื่องค้างคา/ยังไม่จบ)*
+   - `65–79`: มีคนบ่นยืด/ช้า/น้ำบ้างบางช่วง แต่โดยรวมยังพอตามต่อได้
+   - `45–64`: น้ำลายเยอะ/ยืดเยื้อชัดเจน มีหลายคอมเมนต์หรือคอมเมนต์ไลก์สูงบ่นตรงกัน
    - `0–44`: น้ำท่วมทุ่งหรือดำเนินเรื่องวนกับที่จนคนดูส่วนใหญ่ท้อ
 
-3. **`defect_level` — ปัญหาตัวคลิปจริง (ตรวจจาก 4 อาการนี้เท่านั้น!):**
-   - `"none"`: ไม่พบปัญหาใน 4 อาการข้างล่าง -> `tech_issues: []`
-   - `"minor"`: มีเสียงบ่นชัด (ไลก์ ≥ 3 หรือ ≥ 2 คน) เรื่อง **คำแปลขาด/เพี้ยนเป็นบางช่วง** หรือ **ตัดข้ามฉากเล็กน้อย** แต่รวม ๆ ยังดูรู้เรื่อง -> ระบุลงใน `tech_issues`
-   - `"severe"`: มีคนรายงานชัด (ไลก์ ≥ 3 หรือ ≥ 2 คน) ว่า **ตัดฉากสำคัญทิ้ง / ตัดข้ามตอน / ตอนหายจนสับสน, เสียงหาย/เงียบยาว, อยู่ ๆ ไม่มีเสียงพากย์ไทย/ซับหายยาว, หรือเล่นภาพซ้ำวน** -> **ต้องตอบ `"severe"`** และระบุลงใน `tech_issues` เท่านั้น
+3. **`defect_level` — ปัญหาไฟล์/การตัดต่อคลิปจริง (ใช้เฉพาะปัญหาเทคนิคที่กระทบการดูจริง ห้ามนับพล็อตวนซ้ำ, QR Code, หรือเสียงสะดุดเล็กน้อย):**
+   - `"none"`: ไม่พบปัญหาเทคนิคที่มีน้ำหนัก (หรือมีคนทักแค่ 1–2 ข้อความไลก์น้อยท่ามกลางคอมเมนต์จำนวนมาก ไม่ใช่ปัญหาหลักของคลิป) -> `tech_issues: []`
+   - `"minor"`: มีเสียงรายงานชัด (≥ 3 คน หรือคอมเมนต์ปัญหาไลก์ ≥ 5) เรื่อง **คำแปลขาด/เพี้ยนบางช่วง**, **เสียงหาย/เสียงไม่ตรงบางตอน** (เช่น เกิดบางตอนในคลิปรวมหลายสิบชั่วโมงที่ส่วนใหญ่ยังดูได้ปกติ), หรือ **ตัดข้ามฉากเล็กน้อยจนรายละเอียดหาย** -> ระบุลงใน `tech_issues`
+   - `"severe"`: **ใช้เฉพาะกรณีคลิปพังหนักจนดูไม่รู้เรื่องหรือเสียอรรถรสทั้งเรื่อง** เช่น มีคนบ่นจำนวนมาก (≥ 5 คน หรือคอมเมนต์ปัญหาไลก์ ≥ 10) ว่า **ตัดตอนสำคัญหายจนตามเรื่องไม่รู้เรื่อง, เสียงหาย/เงียบยาวทั่วคลิป, อยู่ๆ ไม่มีพากย์ไทย/ซับหายยาว, หรือเล่นภาพซ้ำวนทั้งตอน** *(ห้ามตอบ `"severe"` ถ้าปัญหาเกิดแค่บางตอนในชุดยาว 30–50 ชม. ที่คนดูส่วนใหญ่ยังชมว่าดูจบสนุกมาก — กรณีนั้นให้ตอบ `"minor"`)* -> **ต้องตอบ `"severe"`** และระบุลงใน `tech_issues` เท่านั้น
 
-### รูปแบบคำตอบ (JSON Array เท่านั้น)
+### ตัวอย่างระดับคะแนนอ้างอิง (Calibration Anchors — JSON Array เท่านั้น)
 ตอบเป็น JSON Array ครบทุก `VIDEO_ID` ใช้ภาษาไทยสะกดถูกต้อง (ใช้ "ไลก์" ไม่ใช่ "ไลฟ์" และอย่าอ้างยอดไลก์รวมของคลิปเป็นหลักฐานใน `pros`):
 [
   {
-    "video_id": "รหัสคลิป 11 ตัว",
-    "story_score": 84,
-    "pacing_score": 80,
+    "video_id": "EXAMPLE_MID",
+    "story_score": 65,
+    "pacing_score": 62,
     "defect_level": "none",
-    "headline": "ประโยคสรุปจุดเด่น/ภาพรวมสั้น ๆ 1 ประโยคสำหรับโชว์บนการ์ด",
-    "pros": ["จุดเด่นที่คนดูชมจริง พร้อมน้ำหนักเสียงจากคอมเมนต์ (2-3 ข้อ)"],
-    "cons": ["เฉพาะข้อติเรื่องเนื้อเรื่อง/น้ำลาย/จังหวะ (ห้ามพูดถึง โฆษณา, ชื่อไม่ตรงปก, ค้างคา/หาภาคต่อ, เสียง/ภาพ AI หรือปัญหาตัดต่อ)"],
-    "tech_issues": ["เฉพาะ 4 ปัญหาเทคนิคจริงที่พบ (ห้ามใส่เรื่องภาพ/เสียง AI หรือหน้าตัวละครเปลี่ยน; ถ้าไม่มีให้เป็น [])"],
-    "verdict": "สรุปสั้น ๆ ว่าเหมาะกับใคร / แนะนำระดับไหน 1 ประโยค"
+    "headline": "แนวเรื่อยๆ ดูเพลินฆ่าเวลาได้ แต่คนดูส่วนใหญ่ว่าธรรมดาและไม่มีจุดพีค",
+    "pros": ["พระเอกนิสัยกวนๆ พอมีจังหวะขำบ้าง"],
+    "cons": ["คอมเมนต์ไลก์สูงหลายข้อความบอกว่าเนื้อเรื่องธรรมดา เรื่อยๆ ไม่มีฉากพีค และกลางเรื่องเริ่มยืด"],
+    "tech_issues": [],
+    "verdict": "ระดับกลางๆ เหมาะเปิดฟังเพลินๆ ไม่คาดหวังความเข้มข้น"
+  },
+  {
+    "video_id": "EXAMPLE_OK1",
+    "story_score": 76,
+    "pacing_score": 70,
+    "defect_level": "none",
+    "headline": "สนุกใช้ได้ พระเอกฉลาดเดินเกมดี แต่ช่วงกลางมีบ่นยืดอยู่บ้าง",
+    "pros": ["คนดูส่วนใหญ่ชมว่าพระเอกวางแผนฉลาดและเนื้อเรื่องน่าติดตาม"],
+    "cons": ["มีเสียงบ่นประปรายว่าช่วงกลางอธิบายยาวและเดินเรื่องช้า"],
+    "tech_issues": [],
+    "verdict": "ดูสนุกสำหรับสายวางแผน แม้จังหวะบางช่วงจะช้าไปบ้าง"
+  },
+  {
+    "video_id": "EXAMPLE_TOP",
+    "story_score": 88,
+    "pacing_score": 84,
+    "defect_level": "none",
+    "headline": "บทเฉียบคม ชมล้นหลามแทบไร้เสียงค้าน ดูยาวรวดเดียวไม่เบื่อ",
+    "pros": ["คอมเมนต์ไลก์สูงจำนวนมากชมว่าเป็นเรื่องที่ดีที่สุดในแนวนี้ ดูวนหลายรอบ", "โครงเรื่องสมเหตุสมผล ตื่นเต้น และตัวละครมีมิติ"],
+    "cons": [],
+    "tech_issues": [],
+    "verdict": "ระดับท็อปของคลัง แนะนำอย่างยิ่งสำหรับสายชิงไหวพริบ"
   }
 ]"""
 
@@ -172,10 +208,25 @@ def _is_noise(text: str) -> bool:
     return sum(1 for ch in text if ch.isalpha()) < 2
 
 
-def compute_signals(rows) -> str:
+def _norm_ident(text: str) -> str:
+    return _THAI_TONES.sub("", (text or "").strip().lower())
+
+
+def _is_channel_author(author: str, channel_title: str = "", channel_handle: str = "") -> bool:
+    a = _norm_ident(author)
+    if not a:
+        return False
+    targets = {t for t in (_norm_ident(channel_title), _norm_ident(channel_handle)) if t}
+    return a in targets
+
+
+def compute_signals(rows, channel_title: str = "", channel_handle: str = "") -> str:
     counts = {k: [0, 0] for k in SIGNALS}
     for r in rows:
         if r["parent_id"]:
+            continue
+        author = r["author"] if "author" in r.keys() else ""
+        if _is_channel_author(author, channel_title, channel_handle):
             continue
         text = _norm(r["text"])
         for k, rx in SIGNALS.items():
@@ -185,22 +236,26 @@ def compute_signals(rows) -> str:
     return " ".join(f"{k}={n}({lk}👍)" for k, (n, lk) in counts.items())
 
 
-def format_full_comments(rows, channel_title: str = "") -> tuple[list[str], int, int]:
-    """Format ALL non-noise comments without truncation, stripping author names."""
+def format_full_comments(rows, channel_title: str = "", channel_handle: str = "") -> tuple[list[str], int, int]:
+    """Format ALL non-noise comments without truncation, stripping author names.
+
+    Returns (lines, noise_count, viewer_non_noise_count). Channel-owner comments remain
+    visible with a `[ช่อง ...]` tag for context, but are excluded from viewer counts.
+    """
     tops: OrderedDict[str, dict] = OrderedDict()
     replies: dict[str, list[tuple[int, str, str, bool]]] = {}
     noise = 0
-    total_non_noise = 0
-    ch_norm = (channel_title or "").strip().lower()
+    viewer_non_noise = 0
 
     for r in rows:
         text = _norm(r["text"])
         if _is_noise(text):
             noise += 1
             continue
-        total_non_noise += 1
         author = r["author"] if "author" in r.keys() else ""
-        is_ch = bool(ch_norm and (author or "").strip().lstrip("@").lower() == ch_norm)
+        is_ch = _is_channel_author(author, channel_title, channel_handle)
+        if not is_ch:
+            viewer_non_noise += 1
         pub = r["published_at"] if "published_at" in r.keys() else ""
         if r["parent_id"]:
             replies.setdefault(r["parent_id"], []).append((r["like_count"] or 0, pub or "", text, is_ch))
@@ -245,7 +300,7 @@ def format_full_comments(rows, channel_title: str = "") -> tuple[list[str], int,
             rtag = "ช่อง " if rg["is_ch"] else ""
             rdup = f" ×{rg['n']}" if rg["n"] > 1 else ""
             lines.append(f"  ↳ [{rtag}{rg['likes']}👍] {rg['text']}{rdup}")
-    return lines, noise, total_non_noise
+    return lines, noise, viewer_non_noise
 
 
 def _comment_rows_with_author(con: sqlite3.Connection, video_id: str) -> list[sqlite3.Row]:
@@ -259,7 +314,7 @@ def _comment_rows_with_author(con: sqlite3.Connection, video_id: str) -> list[sq
 
 def build_unit_payload(con: sqlite3.Connection, video_id: str, langs: dict[str, str] | None = None) -> dict:
     v = con.execute(
-        """SELECT v.*, c.title AS channel_title, s.score AS old_score
+        """SELECT v.*, c.title AS channel_title, c.handle AS channel_handle, s.score AS old_score
            FROM videos v
            JOIN channels c USING (channel_id)
            LEFT JOIN scores s USING (video_id)
@@ -293,18 +348,19 @@ def build_unit_payload(con: sqlite3.Connection, video_id: str, langs: dict[str, 
         set_header = []
 
     c_rows = _comment_rows_with_author(con, video_id)
-    c_lines, noise, non_noise = format_full_comments(c_rows, v["channel_title"])
-    sig = compute_signals(c_rows)
+    ch_handle = v["channel_handle"] or ""
+    c_lines, noise, viewer_non_noise = format_full_comments(c_rows, v["channel_title"], ch_handle)
+    sig = compute_signals(c_rows, v["channel_title"], ch_handle)
     like_pct = (100.0 * likes / views) if views else 0.0
 
     block_lines = [
         f"=== VIDEO_ID: {video_id} ===",
         f"title: {title}",
         f"channel: {v['channel_title']} | lang: {lang} | published: {v['published_at'][:10]} | duration: {dur_h:.1f}h",
-        f"stats: views={views:,} | likes={likes:,} ({like_pct:.2f}%) | yt_comments={yt_cmt} | meaningful={non_noise} | noise={noise}",
+        f"stats: views={views:,} | likes={likes:,} ({like_pct:.2f}%) | yt_comments={yt_cmt} | viewer_meaningful={viewer_non_noise} | noise={noise}",
         *set_header,
         f"signals: {sig}",
-        "comments (sorted by likes DESC, ALL comments included, ↳ = reply):",
+        "comments (sorted by likes DESC, ALL comments included, [ช่อง ...] = channel owner NOT viewer, ↳ = reply):",
         *c_lines,
         "",
     ]
@@ -316,18 +372,23 @@ def build_unit_payload(con: sqlite3.Connection, video_id: str, langs: dict[str, 
         "lang": lang,
         "old_score": v["old_score"],
         "comments_seen": len(c_rows),
-        "non_noise_comments": non_noise,
+        "non_noise_comments": viewer_non_noise,
+        "viewer_comments": viewer_non_noise,
         "char_len": len(block),
         "block": block,
     }
 
 
-def make_batches(items: list[dict], target_chars: int = TARGET_BATCH_CHARS) -> list[list[dict]]:
+def make_batches(
+    items: list[dict],
+    target_chars: int = TARGET_BATCH_CHARS,
+    max_items: int = MAX_BATCH_ITEMS,
+) -> list[list[dict]]:
     batches: list[list[dict]] = []
     cur: list[dict] = []
     cur_chars = 0
     for it in items:
-        if cur and cur_chars + it["char_len"] > target_chars:
+        if cur and (cur_chars + it["char_len"] > target_chars or len(cur) >= max_items):
             batches.append(cur)
             cur = [it]
             cur_chars = it["char_len"]
@@ -367,7 +428,7 @@ def sanitize_output(obj: dict) -> dict:
     return clean
 
 
-def compute_final_score(obj: dict) -> tuple[int, dict]:
+def compute_final_score(obj: dict, viewer_comments: int | None = None) -> tuple[int, dict]:
     story = max(0, min(100, int(obj.get("story_score") or 0)))
     pacing = max(0, min(100, int(obj.get("pacing_score") or 0)))
     defect = str(obj.get("defect_level") or "none").lower().strip()
@@ -375,10 +436,20 @@ def compute_final_score(obj: dict) -> tuple[int, dict]:
         defect = "none"
     penalty = {"none": 0, "minor": 8, "severe": 25}[defect]
     raw = round(0.70 * story + 0.30 * pacing)
-    final = max(0, raw - penalty)
+    if viewer_comments is not None and raw > SHRINK_PRIOR:
+        w = min(1.0, max(0, int(viewer_comments)) / float(SHRINK_FULL_N))
+        damped = round(SHRINK_PRIOR + (raw - SHRINK_PRIOR) * w)
+    else:
+        damped = raw
+    final = max(0, damped - penalty)
     if defect == "severe":
         final = min(final, 45)
-    return final, {"story": story, "pacing": pacing, "defect": defect, "penalty": penalty}
+    sub: dict = {"story": story, "pacing": pacing, "defect": defect, "penalty": penalty}
+    if viewer_comments is not None:
+        sub["raw"] = raw
+        sub["viewer_n"] = max(0, int(viewer_comments))
+        sub["damped"] = damped
+    return final, sub
 
 
 def build_markdown_summary(clean: dict) -> str:
@@ -420,7 +491,7 @@ def _invoke_gemini_once(api_key: str, batch: list[dict]) -> tuple[list[dict], di
         f"ประเมินคลิปทั้งหมด {len(batch)} คลิปต่อไปนี้ ({', '.join(expected_ids)}) "
         f"ให้ครบทุกคลิปใน JSON Array เดียว:\n\n{prompt_body}"
     )
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=60_000))
     t0 = time.perf_counter()
     resp = client.models.generate_content(
         model=MODEL_NAME,
@@ -430,7 +501,7 @@ def _invoke_gemini_once(api_key: str, batch: list[dict]) -> tuple[list[dict], di
             response_mime_type="application/json",
             response_schema=list[VideoScore],
             temperature=0.0,
-            thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+            thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVEL),
         ),
     )
     elapsed = time.perf_counter() - t0
@@ -590,7 +661,7 @@ def score_units(con: sqlite3.Connection, video_ids: list[str], dry_run: bool = F
 
     def _save_item(it: dict, raw_obj: dict) -> dict:
         clean = sanitize_output(raw_obj)
-        final_score, sub = compute_final_score(clean)
+        final_score, sub = compute_final_score(clean, viewer_comments=it["viewer_comments"])
         details = {
             "headline": clean.get("headline") or "",
             "pros": clean.get("pros") or [],

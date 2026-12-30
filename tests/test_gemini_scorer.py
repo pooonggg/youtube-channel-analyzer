@@ -31,7 +31,82 @@ def test_format_full_comments_preserves_cjk_and_strips_authors():
     assert "@UserSecret" not in joined and "@Another" not in joined
     assert "很好看！" in joined
     assert "  ↳ [ช่อง 2👍] ขอบคุณครับ" in lines
-    assert noise == 1 and non_noise == 3
+    # Channel-owner comment is kept visible for context, but excluded from viewer count
+    assert noise == 1 and non_noise == 2
+
+
+def test_channel_exclusion_handles_tone_marks_and_signals():
+    rows = [
+        {"comment_id": "1", "parent_id": None, "author": "@นู๋เม่ารีวิว", "text": "สนุกมาก ฝากโดเนตด้วยครับ", "like_count": 100, "published_at": "2026-01-01"},
+        {"comment_id": "2", "parent_id": None, "author": "@viewer1", "text": "เรื่อยๆไม่ดีไม่แย่ ธรรมดา", "like_count": 13, "published_at": "2026-01-02"},
+        {"comment_id": "3", "parent_id": None, "author": "@viewer2", "text": "เลอะเทอะ มุกฝืด ไม่สนุกเลย", "like_count": 6, "published_at": "2026-01-03"},
+        {"comment_id": "4", "parent_id": None, "author": "@viewer3", "text": "支線太多 我懷疑作者在水文字", "like_count": 2, "published_at": "2026-01-04"},
+    ]
+    lines, noise, viewer_n = gemini_scorer.format_full_comments(rows, channel_title="นู๋เม๋ารีวิว", channel_handle="@นเมารวว")
+    assert noise == 0 and viewer_n == 3
+    assert any("[ช่อง 100👍]" in l for l in lines)
+    sig = gemini_scorer.compute_signals(rows, channel_title="นู๋เม๋ารีวิว", channel_handle="@นเมารวว")
+    assert "praise=0(0👍)" in sig
+    assert "mediocre=1(13👍)" in sig
+    assert "dislike=2(8👍)" in sig
+
+
+def test_bayesian_shrinkage_and_expanded_defect_rx():
+    base = {"story_score": 84, "pacing_score": 78, "defect_level": "none"}  # raw = 82
+    s15, sub15 = gemini_scorer.compute_final_score(base, viewer_comments=15)
+    s33, sub33 = gemini_scorer.compute_final_score({"story_score": 88, "pacing_score": 85, "defect_level": "none"}, viewer_comments=33)
+    s60, sub60 = gemini_scorer.compute_final_score(base, viewer_comments=60)
+    assert s15 == 67 and sub15["raw"] == 82 and sub15["viewer_n"] == 15
+    assert s33 == 76 and sub33["raw"] == 87
+    assert s60 == 82 and sub60["damped"] == 82
+
+    # Low raw score (<= prior 62) must NEVER be pulled upward by shrinkage
+    low = {"story_score": 56, "pacing_score": 52, "defect_level": "none"}  # raw = 55
+    s_low, _ = gemini_scorer.compute_final_score(low, viewer_comments=10)
+    assert s_low == 55
+
+    # Expanded REAL_DEFECT_RX promotes editing-cut / out-of-sync audio from cons -> tech_issues
+    raw = {
+        "video_id": "J", "story_score": 80, "pacing_score": 74, "defect_level": "none",
+        "headline": "ok", "pros": ["ดี"],
+        "cons": ["มีการตัดต่อบางฉากที่ทำให้รายละเอียดหายไป", "ช่วงท้ายเสียงไม่ตรง"],
+        "tech_issues": [], "verdict": "พอใช้",
+    }
+    clean = gemini_scorer.sanitize_output(raw)
+    assert clean["cons"] == []
+    assert len(clean["tech_issues"]) == 2
+    assert clean["defect_level"] == "minor"
+    sc, sub = gemini_scorer.compute_final_score(clean, viewer_comments=100)
+    assert sc == 70 and sub["penalty"] == 8
+
+
+def test_fetch_comments_keeps_existing_on_processing_failure_and_clears_on_disabled(tmp_path, monkeypatch):
+    import ingest, yt_api
+    from googleapiclient.errors import HttpError
+    from httplib2 import Response
+
+    con = db.connect(tmp_path / "t.db")
+    _channel(con)
+    db.upsert_videos(con, [_video("V1"), _video("V2")])
+    for vid in ("V1", "V2"):
+        db.replace_comments(con, vid, [{
+            "comment_id": f"{vid}-c1", "video_id": vid, "parent_id": None,
+            "author": "@u", "text": "ดีมาก", "like_count": 3,
+            "published_at": "2026-01-01T00:00:00Z", "reply_count": 0,
+        }])
+    con.commit()
+
+    def fake_fetch(yt, vid):
+        reason = "processingFailure" if vid == "V1" else "commentsDisabled"
+        body = json.dumps({"error": {"errors": [{"reason": reason}]}}).encode("utf-8")
+        raise HttpError(Response({"status": 403 if vid == "V2" else 500}), body)
+
+    monkeypatch.setattr(yt_api, "fetch_all_comments", fake_fetch)
+    ingest._fetch_comments_into(con, None, ["V1", "V2"], log=lambda m: None)
+    assert con.execute("SELECT COUNT(*) FROM comments WHERE video_id='V1'").fetchone()[0] == 1
+    assert con.execute("SELECT comments_status FROM videos WHERE video_id='V1'").fetchone()[0] == "processingFailure"
+    assert con.execute("SELECT COUNT(*) FROM comments WHERE video_id='V2'").fetchone()[0] == 0
+    assert con.execute("SELECT comments_status FROM videos WHERE video_id='V2'").fetchone()[0] == "commentsDisabled"
 
 
 def test_make_batches_respects_budget():

@@ -127,7 +127,13 @@ def _fetch_comments_into(con, yt, video_ids: list[str], log, sample: bool = Fals
             reason = yt_api.error_reason(e)
             if reason == "quotaExceeded":
                 raise
-            db.replace_comments(con, vid, [], status=reason)
+            if reason == "commentsDisabled":
+                db.replace_comments(con, vid, [], status=reason)
+            else:
+                con.execute(
+                    "UPDATE videos SET comments_fetched_at = ?, comments_status = ? WHERE video_id = ?",
+                    (db.now_iso(), reason, vid),
+                )
             log(f"  คอมเมนต์ {i}/{len(video_ids)}: {vid} ข้าม ({yt_api.ERROR_TH.get(reason, reason)})")
         _log_quota(con, yt_api.units_used - before)
         con.commit()
