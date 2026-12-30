@@ -33,7 +33,7 @@ VACHANA_ENV = Path(r"d:\Desktop_backup_from_C_2026-06-03\Thai_TTS\VachanaTTS2\.e
 CA_BUNDLE = Path(r"C:\dev-build\yt-analyzer\ca-bundle.pem")
 REPORT_PATH = ROOT / "data" / "scores" / "rescore_v25_report.json"
 
-MODEL_NAME = "gemini-3-flash-preview"
+MODEL_NAME = "gemini-3.5-flash-lite"
 THINKING_LEVEL = "MEDIUM"
 RUBRIC_VERSION = "v3.0"
 TARGET_BATCH_CHARS = 15_000
