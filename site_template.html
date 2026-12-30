@@ -528,7 +528,11 @@ async function pull() {
     if (applyRemotePrefs(remote.prefs)) changed = true;
     else if (prefsTs > ((remote.prefs && remote.prefs.t) || 0)) differs = true;
     store.set(statusMap); saveTs();
-    if (changed) { renderTabs(); render(); if (document.getElementById("filters").open) renderFilterOpts(); }
+    if (changed) {
+      renderTabs(); render();
+      if (document.getElementById("filters").open) renderFilterOpts();
+      if (document.getElementById("detail").open && detailId) openDetail(detailId);
+    }
     if (differs) schedulePush();
   } catch (e) { if (syncOn()) syncMsg("ซิงก์ไม่ได้ ใช้ค่าในเครื่องนี้ไปก่อน (" + e.message + ")"); }
 }
@@ -577,7 +581,7 @@ const SETS = DATA.sets || {};
 for (const v of DATA.videos) {
   v.pubTs = Date.parse(v.pub);
   v.vpd = (v.views ?? 0) / Math.max(1, (now - v.pubTs) / 864e5);
-  v.praise = (v.det && v.det.pros && v.det.pros[0]) ? v.det.pros[0] : (((v.summary || "").match(/<li>👍\s*(.*?)<\/li>/) || [])[1] || "");
+  v.praise = (v.det && v.det.pros && v.det.pros[0]) ? v.det.pros[0] : (((v.summary || "").match(/<li>👍\s*(.*?)<\/li>/) || [])[1] || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
 }
 const byId = Object.fromEntries(DATA.videos.map(v => [v.id, v]));
 // หนึ่ง "เรื่อง" บนหน้าเว็บ = คลิปเดี่ยว หรือ "ชุดตอน" (ช่องเดียวกันลงเรื่องเดียวเป็นหลายคลิป) ที่ใช้คลิปนำของชุดเป็นตัวแทน
@@ -666,7 +670,8 @@ function statusOf(u) {
   const w = watchedCount(u);
   if (w && w >= countedParts(u).length) return "watched";
   if (w || u.parts.some(p => statusMap[p.id] === "interested")) return "interested";
-  return statusMap[u.id] === "not_interested" ? "not_interested" : undefined;
+  const ni = statusMap[u.id] === "not_interested" || (u.parts.length > 0 && u.parts.every(p => statusMap[p.id] === "not_interested"));
+  return ni ? "not_interested" : undefined;
 }
 function refreshAfterStatus() {
   store.set(statusMap); render();
@@ -675,7 +680,7 @@ function refreshAfterStatus() {
 function setStatus(id, k) {
   const u = unitById[id]; if (!u) return;
   const off = statusOf(u) === k;
-  for (const i of u.isSet ? u.parts.map(p => p.id) : [id]) { if (off) delete statusMap[i]; else statusMap[i] = k; touch(i); }
+  for (const i of u.isSet ? [...new Set([u.id, ...u.parts.map(p => p.id)])] : [id]) { if (off) delete statusMap[i]; else statusMap[i] = k; touch(i); }
   refreshAfterStatus();
 }
 function togglePart(id) {
@@ -707,7 +712,7 @@ function card(u, i, featured) {
   el.className = "card" + (featured ? " feat" : "") + (st === "watched" ? " is-watched" : "") + (u.isSet ? " is-set" : "");
   el.tabIndex = 0; el.dataset.id = u.id; el.style.setProperty("--i", Math.min(i, 24));
   el.setAttribute("aria-label", u.title);
-  const firstLink = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0]).id : u.id;
+  const firstLink = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0] || u).id : u.id;
   const tagLine = u.tag || (u.det && u.det.headline ? esc(u.det.headline) : "");
   el.innerHTML = `
     <a class="poster" href="${ytUrl(firstLink)}" target="_blank" rel="noopener" aria-label="เปิดบน YouTube: ${esc(u.title)}">
@@ -767,7 +772,7 @@ function render(touchPrefs = false) {
     if (seen.has(u.series)) return false;
     seen.add(u.series); return true;
   });
-  const filtersOn = (isDefaultStatuses() ? 0 : 1) + (chSel.size ? 1 : 0) + (state.fin !== "all" ? 1 : 0);
+  const filtersOn = (isDefaultStatuses() ? 0 : 1) + (chSel.size ? 1 : 0) + (!isRising && state.fin !== "all" ? 1 : 0);
   document.getElementById("nFilters").textContent = filtersOn || "";
   document.getElementById("resetFilters").hidden = !filtersOn && state.s1 === DEFAULT_FILTERS.s1 && !q;
 
@@ -862,7 +867,7 @@ function openDetail(id) {
   const vers = u.rising ? null : versionsOf(u);
   const likePct = u.views ? (100 * (u.likes ?? 0) / u.views).toFixed(2) : null;
   const w = u.isSet ? watchedCount(u) : 0;
-  const next = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0]) : u;
+  const next = u.isSet ? (countedParts(u).find(p => statusMap[p.id] !== "watched") || u.parts[0] || u) : u;
   const tagLine = u.tag || (u.det && u.det.headline ? esc(u.det.headline) : "");
   const p = document.getElementById("detailPanel");
   p.innerHTML = `
@@ -958,6 +963,7 @@ function renderTabs() {
   const defs = [["th", "พากย์ไทย", live.length - nOther]];
   if (nRising) defs.push(["rising", "🔥 ใหม่น่าจับตา", nRising]);
   if (nOther) defs.push(["other", "ภาษาอื่น", nOther]);
+  if (!defs.some(([k]) => k === state.tab)) state.tab = "th";
   tabs.hidden = defs.length <= 1;
   if (!tabs.hidden) {
     tabs.replaceChildren();

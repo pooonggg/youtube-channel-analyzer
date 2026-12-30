@@ -137,3 +137,14 @@ def test_split_summary_takes_bold_first_line_as_pitch():
     assert split_summary("**เรื่องสนุก ฮา**\n\n- 👍 ชม") == ("เรื่องสนุก ฮา", "\n- 👍 ชม")
     assert split_summary("- 👍 ไม่มีหัว") == ("", "- 👍 ไม่มีหัว")
     assert split_summary(None) == ("", "")
+
+
+def test_site_template_guards():
+    from pathlib import Path
+    tpl = (Path(__file__).resolve().parent.parent / "site_template.html").read_text(encoding="utf-8")
+    assert 'if (!defs.some(([k]) => k === state.tab)) state.tab = "th";' in tpl
+    assert 'u.parts.every(p => statusMap[p.id] === "not_interested")' in tpl
+    assert '[...new Set([u.id, ...u.parts.map(p => p.id)])]' in tpl
+    assert '|| u.parts[0] || u' in tpl
+    assert '!isRising && state.fin !== "all"' in tpl
+    assert 'if (document.getElementById("detail").open && detailId) openDetail(detailId);' in tpl
